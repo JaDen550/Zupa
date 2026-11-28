@@ -33,12 +33,6 @@ export default function Dashboard() {
   return (
     <Page onRefresh={refresh} refreshing={refreshing}>
       <View style={{ padding: 16, gap: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={{ fontSize: 13, color: C.muted, fontWeight: '600' }}>Display currency</Text>
-          <View style={{ width: 120 }}>
-            <Segmented value={currency} onChange={setCurrency} options={[{ value: 'SLE', label: 'NLe' }, { value: 'USD', label: '$' }]} />
-          </View>
-        </View>
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
           <Stat icon="cash-outline" label="Revenue" value={fmt(s.revenueUSD)} sub={fmt2(s.revenueUSD)} />

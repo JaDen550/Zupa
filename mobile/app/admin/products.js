@@ -91,7 +91,7 @@ export default function AdminProducts() {
               {settings.categories.map((c) => <Chip key={c} label={c} active={form.category === c} onPress={() => set('category')(c)} />)}
             </ScrollView>
             <View style={{ flexDirection: 'row', gap: 12 }}>
-              <Field label="Price (NLe)" value={form.priceSLE} onChangeText={set('priceSLE')} keyboardType="decimal-pad" style={{ flex: 1 }} />
+              <Field label="Price (Le)" value={form.priceSLE} onChangeText={set('priceSLE')} keyboardType="decimal-pad" style={{ flex: 1 }} />
               <Field label="Stock" value={form.stock} onChangeText={set('stock')} keyboardType="number-pad" style={{ flex: 1 }} />
             </View>
             <Text style={{ fontWeight: '600', color: C.ink2, marginBottom: 6, fontSize: 13.5 }}>Image</Text>

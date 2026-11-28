@@ -5,6 +5,8 @@ import { useRouter } from 'expo-router';
 import { useApp } from '../../context/AppContext';
 import { DEFAULT_API_URL } from '../../lib/config';
 import { C, R } from '../../lib/theme';
+import Avatar from '../../components/Avatar';
+import { AVATARS } from '../../lib/avatars';
 import { Button, Card, Field, Page, PasswordField, Segmented, passwordIssue } from '../../components/ui';
 import { Sheet } from '../../components/PaymentModals';
 import { api } from '../../lib/api';
@@ -36,6 +38,7 @@ export default function Account() {
   const [pName, setPName] = useState(user?.name || '');
   const [pPhone, setPPhone] = useState(user?.phone || '');
   const [pCity, setPCity] = useState(user?.city || '');
+  const [pAvatar, setPAvatar] = useState(user?.avatar || '');
   const [busy, setBusy] = useState(false);
   const closeSheet = () => { setSheet(null); setPw1(''); setPw2(''); };
   const run = async (fn, okMsg) => {
@@ -48,7 +51,7 @@ export default function Account() {
     run(() => api('/api/auth/change-password', { method: 'POST', body: { current: pw1, next: pw2 } }), 'Password updated ✅');
   };
   const saveProfile = () => run(async () => {
-    const r = await api('/api/auth/profile', { method: 'PUT', body: { name: pName, phone: pPhone, city: pCity } });
+    const r = await api('/api/auth/profile', { method: 'PUT', body: { name: pName, phone: pPhone, city: pCity, avatar: pAvatar } });
     setUser(r.user);
   }, 'Profile updated ✅');
   const deleteAccount = () => run(async () => {
@@ -65,9 +68,7 @@ export default function Account() {
       <View style={{ padding: 16, gap: 14 }}>
         {user ? (
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-            <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: '#fff', fontSize: 22, fontWeight: '900' }}>{user.name.charAt(0).toUpperCase()}</Text>
-            </View>
+            <Avatar user={user} size={56} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>{user.name}</Text>
               <Text style={{ color: C.muted }}>{user.email}</Text>
@@ -99,13 +100,6 @@ export default function Account() {
         ) : null}
 
         <Card>
-          <Text style={{ fontWeight: '800', color: C.ink, marginBottom: 10 }}>Currency</Text>
-          <Segmented value={currency} onChange={setCurrency}
-            options={[{ value: 'SLE', label: 'NLe' }, { value: 'USD', label: 'Dollars ($)' }]} />
-          <Text style={{ color: C.muted, fontSize: 12.5, marginTop: 8 }}>Rate: $1 = NLe {settings.exchangeRate}</Text>
-        </Card>
-
-        <Card>
           <Pressable onPress={() => setShowServer((s) => !s)} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={{ fontWeight: '800', color: C.ink }}>Server address</Text>
             <Ionicons name={showServer ? 'chevron-up' : 'chevron-down'} size={18} color={C.muted} />
@@ -124,7 +118,7 @@ export default function Account() {
 
         {user ? (
           <Card style={{ paddingVertical: 4 }}>
-            <Item icon="person-outline" label="Edit profile" onPress={() => { setPName(user.name || ''); setPPhone(user.phone || ''); setPCity(user.city || ''); setSheet('profile'); }} />
+            <Item icon="person-outline" label="Edit profile" onPress={() => { setPName(user.name || ''); setPPhone(user.phone || ''); setPCity(user.city || ''); setPAvatar(user.avatar || ''); setSheet('profile'); }} />
             <Item icon="key-outline" label="Change password" onPress={() => setSheet('password')} />
             <Item icon="shield-checkmark-outline" label="Sign out of other devices" onPress={signOutOthers} />
             {!isAdmin ? <Item icon="trash-outline" label="Delete my account" color={C.red} onPress={() => setSheet('delete')} /> : null}
@@ -134,6 +128,15 @@ export default function Account() {
         <Text style={{ textAlign: 'center', color: C.muted, fontSize: 12 }}>{settings.storeName} · v1.0.0</Text>
       </View>
       <Sheet visible={sheet === 'profile'} title="Edit profile" onClose={closeSheet}>
+        <Text style={{ fontWeight: '700', color: C.ink2, marginBottom: 8 }}>Your avatar</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+          {[{ id: '' }, ...AVATARS].map((a) => (
+            <Pressable key={a.id || 'initial'} onPress={() => setPAvatar(a.id)} accessibilityLabel={a.id || 'Initial letter'}
+              style={{ padding: 3, borderRadius: 30, borderWidth: 2, borderColor: pAvatar === a.id ? C.brand : 'transparent' }}>
+              <Avatar user={{ name: user?.name, avatar: a.id }} size={46} />
+            </Pressable>
+          ))}
+        </View>
         <Field label="Full name" value={pName} onChangeText={setPName} autoCapitalize="words" />
         <Field label="Phone" value={pPhone} onChangeText={setPPhone} keyboardType="phone-pad" />
         <Field label="City" value={pCity} onChangeText={setPCity} autoCapitalize="words" />

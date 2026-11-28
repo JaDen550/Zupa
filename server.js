@@ -107,7 +107,7 @@ const _owner = _admins.find((u) => u.adminRole === 'owner');
 if (_owner) db.products.forEach((p) => { if (!p.createdById) { p.createdById = _owner.id; p.createdByName = _owner.name; p.legacyOwner = true; } });
 save();
 
-// NLe is the source of truth for prices, shipping fee and free-delivery threshold; USD is derived from today's rate.
+// Le is the source of truth for prices, shipping fee and free-delivery threshold; USD is derived from today's rate.
 const _r0 = db.settings.exchangeRate;
 db.products.forEach((p) => { if (p.priceSLE == null) p.priceSLE = round2(p.priceUSD * _r0); });
 if (db.settings.shippingFeeSLE == null) db.settings.shippingFeeSLE = round2(db.settings.shippingFeeUSD * _r0);
@@ -185,7 +185,7 @@ function parsePaymentDetails(x) {
 const mask = (v) => (v && v.length > 4 ? '****' + v.slice(-4) : '****');
 
 function pub(p) {
-  const { createdById, createdByName, updatedById, updatedByName, legacyOwner, ...rest } = p;
+  const { createdById, createdByName, updatedById, updatedByName, legacyOwner, views, ...rest } = p;
   return rest;
 }
 function logAudit(req, action, target) {
@@ -285,9 +285,52 @@ app.get('/api/products', (req, res) => {
   res.json(withMeta);
 });
 
+/* "Frequently searched": what shoppers type into search (counted when they submit a search that finds something)
+   plus how often a product page is opened. Used by the phone app's home screen. */
+if (!Array.isArray(db.searchStats)) db.searchStats = [];
+let viewTimer = null;
+const lazySave = () => { if (!viewTimer) viewTimer = setTimeout(() => { viewTimer = null; save(); }, 30000); };
+const withMeta = (p) => ({
+  ...pub(p),
+  rating: p.reviews.length ? round2(p.reviews.reduce((s, r) => s + r.rating, 0) / p.reviews.length) : 0,
+  reviewCount: p.reviews.length
+});
+app.post('/api/search-log', (req, res) => {
+  const term = String((req.body || {}).term || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  res.json({ ok: true });
+  if (term.length < 2 || term.length > 30 || limited(req, 'searchlog', 40, 60 * 60000)) return;
+  const hit = db.products.some((p) => p.active && (p.name + ' ' + p.category).toLowerCase().includes(term));
+  if (!hit) return; // searches that find nothing are ignored, so nobody can fill the list with junk
+  let row = db.searchStats.find((r) => r.term === term);
+  if (!row) { row = { term, count: 0 }; db.searchStats.push(row); }
+  row.count++; row.last = new Date().toISOString();
+  if (db.searchStats.length > 200) { db.searchStats.sort((a, b) => b.count - a.count); db.searchStats.length = 150; }
+  lazySave();
+});
+app.get('/api/home-feed', (req, res) => {
+  const active = db.products.filter((p) => p.active);
+  const terms = [...db.searchStats].sort((a, b) => b.count - a.count).slice(0, 8);
+  const score = (p) => {
+    const hay = (p.name + ' ' + p.category).toLowerCase();
+    return (p.views || 0) + terms.reduce((s, t) => s + (hay.includes(t.term) ? t.count * 3 : 0), 0);
+  };
+  let trending = active.map((p) => ({ p, s: score(p) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).map((x) => x.p);
+  for (const p of [...active].sort((a, b) => (b.featured - a.featured) || (new Date(b.createdAt) - new Date(a.createdAt)))) {
+    if (trending.length >= 8) break;
+    if (!trending.includes(p)) trending.push(p); // new shops with little data still get a full row
+  }
+  const newest = [...active].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 10);
+  res.json({
+    terms: terms.map((t) => t.term),
+    trending: trending.slice(0, 10).map(withMeta),
+    newest: newest.map(withMeta),
+    featured: active.filter((p) => p.featured).slice(0, 10).map(withMeta)
+  });
+});
 app.get('/api/products/:id', (req, res) => {
   const p = db.products.find((x) => x.id === req.params.id && x.active);
   if (!p) return res.status(404).json({ error: 'Product not found.' });
+  p.views = (p.views || 0) + 1; lazySave();
   const rating = p.reviews.length ? round2(p.reviews.reduce((s, r) => s + r.rating, 0) / p.reviews.length) : 0;
   const related = db.products
     .filter((x) => x.active && x.category === p.category && x.id !== p.id)
@@ -396,8 +439,13 @@ app.post('/api/auth/reset', (req, res) => {
   res.json({ ok: true });
 });
 
+const AVATAR_IDS = ['lion', 'elephant', 'leopard', 'parrot', 'chimp', 'turtle', 'fish', 'palm', 'sun', 'coffee', 'drum', 'star', 'heart', 'rocket', 'crown', 'flame'];
 app.put('/api/auth/profile', auth, (req, res) => {
-  const { name, phone, city } = req.body || {};
+  const { name, phone, city, avatar } = req.body || {};
+  if (avatar != null) {
+    if (avatar !== '' && !AVATAR_IDS.includes(avatar)) return res.status(400).json({ error: 'Please choose one of the avatars.' });
+    req.user.avatar = avatar;
+  }
   if (name != null) { if (!String(name).trim()) return res.status(400).json({ error: 'Name cannot be empty.' }); req.user.name = String(name).trim().slice(0, 80); }
   if (phone != null) {
     if (phone && !/^\+?[0-9 ]{8,15}$/.test(String(phone).trim())) return res.status(400).json({ error: 'Please enter a valid phone number.' });
@@ -731,7 +779,7 @@ app.put('/api/admin/admins/:id', ownerOnly, (req, res) => {
 });
 app.get('/api/admin/audit', ownerOnly, (req, res) => res.json([...db.audit].reverse().slice(0, 100)));
 
-// Prices are entered in NLe and stay fixed in NLe; the USD figure follows today's exchange rate.
+// Prices are entered in Le and stay fixed in Le; the USD figure follows today's exchange rate.
 function setPrice(p, b) {
   if (b.priceSLE != null && b.priceSLE !== '') p.priceSLE = round2(Math.max(0, parseFloat(b.priceSLE) || 0));
   else if (b.priceUSD != null) p.priceSLE = round2(Math.max(0, parseFloat(b.priceUSD) || 0) * db.settings.exchangeRate);
@@ -774,7 +822,7 @@ function checkImportRow(r, catMap) {
   if (!category) return { error: r.category ? `Unknown category “${clean(r.category, 40)}”.` : 'Category is missing.' };
   const priceTxt = String(r.priceSLE == null ? '' : r.priceSLE).replace(/nle|le|,|\s/gi, '');
   const price = parseFloat(priceTxt);
-  if (!/^\d+(\.\d+)?$/.test(priceTxt) || !(price > 0) || price > 1e9) return { error: 'Price (NLe) must be a number above 0.' };
+  if (!/^\d+(\.\d+)?$/.test(priceTxt) || !(price > 0) || price > 1e9) return { error: 'Price (Le) must be a number above 0.' };
   const stockTxt = String(r.stock == null ? '' : r.stock).trim();
   if (stockTxt && !/^\d{1,7}$/.test(stockTxt)) return { error: 'Stock must be a whole number.' };
   const image = String(r.image || '').trim();
@@ -1023,7 +1071,7 @@ app.put('/api/admin/settings', (req, res) => {
   if (b.storeName != null) s.storeName = String(b.storeName).slice(0, 60);
   if (b.exchangeRate != null) {
     const r = parseFloat(b.exchangeRate);
-    if (!(r > 0) || r > 100000) return res.status(400).json({ error: 'Enter a valid exchange rate (NLe per $1).' });
+    if (!(r > 0) || r > 100000) return res.status(400).json({ error: 'Enter a valid exchange rate (Le per $1).' });
     if (r !== s.exchangeRate) {
       s.rateHistory.push({ at: new Date().toISOString(), rate: r, by: req.user.name, from: s.exchangeRate });
       if (s.rateHistory.length > 50) s.rateHistory.shift();
@@ -1033,7 +1081,7 @@ app.put('/api/admin/settings', (req, res) => {
   }
   if (b.shippingFeeSLE != null) s.shippingFeeSLE = Math.max(0, round2(parseFloat(b.shippingFeeSLE) || 0));
   if (b.freeShippingOverSLE != null) s.freeShippingOverSLE = Math.max(0, round2(parseFloat(b.freeShippingOverSLE) || 0));
-  applyRate(); // re-derive every USD figure from the NLe prices
+  applyRate(); // re-derive every USD figure from the Le prices
   if (Array.isArray(b.categories) && b.categories.length) s.categories = b.categories.map((c) => String(c).slice(0, 40)).slice(0, 12);
   save();
   res.json(publicSettings());

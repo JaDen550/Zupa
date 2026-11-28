@@ -46,8 +46,8 @@ const store = {
       else { sessionStorage.removeItem('lm_token'); localStorage.setItem('lm_token', v); }
     } catch { /* storage unavailable */ }
   },
-  get currency() { return localStorage.getItem('lm_currency') || 'SLE'; },
-  set currency(v) { localStorage.setItem('lm_currency', v); },
+  get currency() { return 'SLE'; }, // Leones only for now
+  set currency(v) { /* ignored */ },
   get cart() { try { return JSON.parse(localStorage.getItem('lm_cart')) || []; } catch { return []; } },
   set cart(v) { localStorage.setItem('lm_cart', JSON.stringify(v)); updateBadges(); },
   get wishlist() { try { return JSON.parse(localStorage.getItem('lm_wishlist')) || []; } catch { return []; } },
@@ -82,24 +82,16 @@ function fmtEta(eta) {
 }
 function money(usd, frozenRate) {
   const rate = frozenRate || state.settings.exchangeRate || 23.5;
-  if (store.currency === 'SLE') {
-    return 'NLe ' + (usd * rate).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }
-  return '$' + Number(usd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // The store shows Leones (Le) only for now. Prices are still kept in dollars internally, so a dollar view can come back later.
+  return 'Le ' + (usd * rate).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 function moneyCompact(usd) {
   const rate = state.settings.exchangeRate || 23.5;
-  if (store.currency === 'SLE') {
-    const v = usd * rate;
-    return v >= 1000 ? 'NLe ' + (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 'k' : 'NLe ' + Math.round(v);
-  }
-  return usd >= 1000 ? '$' + (usd / 1000).toFixed(1) + 'k' : '$' + Math.round(usd);
+  const v = usd * rate;
+  return v >= 1000 ? 'Le ' + (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 'k' : 'Le ' + Math.round(v);
 }
 function secondCurrency(usd) {
-  const rate = state.settings.exchangeRate || 23.5;
-  return store.currency === 'SLE'
-    ? '$' + usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    : 'NLe ' + (usd * rate).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  return ''; // second currency hidden while the store is Leones only
 }
 function stars(r) {
   const v = Math.round(r || 0);
@@ -151,13 +143,26 @@ function updateBadges() {
   wb.hidden = !w; wb.textContent = w;
 }
 const isAdmin = () => !!(state.user && state.user.role === 'admin');
+const AVATARS = [
+  ['lion', '🦁', '#fde68a'], ['elephant', '🐘', '#e0e7ff'], ['leopard', '🐆', '#fed7aa'], ['parrot', '🦜', '#bbf7d0'],
+  ['chimp', '🐒', '#fecaca'], ['turtle', '🐢', '#d9f99d'], ['fish', '🐟', '#bae6fd'], ['palm', '🌴', '#a7f3d0'],
+  ['sun', '☀️', '#fef08a'], ['coffee', '☕', '#e7d5c3'], ['drum', '🥁', '#fbcfe8'], ['star', '⭐', '#fde68a'],
+  ['heart', '❤️', '#fecdd3'], ['rocket', '🚀', '#ddd6fe'], ['crown', '👑', '#fcd34d'], ['flame', '🔥', '#fdba74']
+];
+function avatarBubble(u, px) {
+  const a = u && AVATARS.find(x => x[0] === u.avatar);
+  const base = `width:${px}px;height:${px}px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;`;
+  if (a) return `<span class="av-bubble" style="${base}background:${a[2]};font-size:${Math.round(px * 0.58)}px;line-height:1">${a[1]}</span>`;
+  const ini = u && u.name ? u.name.trim().charAt(0).toUpperCase() : '👤';
+  return `<span class="av-bubble" style="${base}background:var(--brand);color:#fff;font-weight:800;font-size:${Math.round(px * 0.5)}px">${esc(ini)}</span>`;
+}
 function syncHeader() {
+  const ub = $('#userBtn'); if (ub) ub.innerHTML = (state.user ? avatarBubble(state.user, 26) : '👤') + ' <span id="userLabel"></span>';
+  const annFree = $('#annFree'); if (annFree && state.settings && state.settings.freeShippingOverUSD) annFree.textContent = money(state.settings.freeShippingOverUSD);
   document.body.classList.toggle('is-admin', isAdmin());
   document.body.classList.toggle('is-guest', !state.user);
   $('#userLabel').textContent = state.user ? state.user.name.split(' ')[0] : 'Sign in';
   $('#adminNav').hidden = !(state.user && state.user.role === 'admin');
-  $('#curLe').classList.toggle('on', store.currency === 'SLE');
-  $('#curUsd').classList.toggle('on', store.currency === 'USD');
   updateBadges();
 }
 
@@ -223,7 +228,7 @@ function pCard(p) {
       <h3><a href="#/product/${esc(p.id)}">${esc(p.name)}</a></h3>
       <div class="rate">${stars(p.rating)} <span>${p.rating ? p.rating.toFixed(1) : 'New'}${p.reviewCount ? ' (' + p.reviewCount + ')' : ''}</span></div>
       <div class="price-row">
-        <div class="price">${money(p.priceUSD)}<small>${secondCurrency(p.priceUSD)}</small></div>
+        <div class="price">${money(p.priceUSD)}</div>
         <button class="add-btn" data-add="${esc(p.id)}" ${out ? 'disabled' : ''} title="${hasSizes(p) ? 'Choose size' : 'Add to cart'}">+</button>
       </div>
       ${out ? '<div class="stock-out">Out of stock</div>' : p.stock <= 5 ? `<div class="stock-low">Only ${p.stock} left</div>` : ''}
@@ -258,7 +263,7 @@ async function renderHome(app) {
       <div>
         <span class="hero-kicker">🇸🇱 Your everyday shopping destination</span>
         <h1>Everything you love,<br><em>delivered to your door.</em></h1>
-        <p>Electronics, fashion, local flavours and handcrafted goods — pay securely in <b>NLe</b> or <b>Dollars</b>, your choice.</p>
+        <p>Electronics, fashion, local flavours and handcrafted goods — pay securely, with every price in <b>Leones (Le)</b>.</p>
         <div class="hero-cta">
           ${isAdmin() ? '' : `<a class="btn lg" href="#/shop">Shop now →</a>
           <a class="btn gold lg" href="#/orders">Track my order</a>`}
@@ -266,7 +271,7 @@ async function renderHome(app) {
         <div class="hero-stats">
           <div class="hero-stat"><b>12+</b><span>quality products</span></div>
           <div class="hero-stat"><b>4 ways</b><span>to pay securely</span></div>
-          <div class="hero-stat"><b>NLe / $</b><span>live currency switch</span></div>
+          <div class="hero-stat"><b>Le</b><span>prices in Leones</span></div>
         </div>
       </div>
       <div class="hero-art">
@@ -275,7 +280,7 @@ async function renderHome(app) {
           <div class="pay-row"><span>📱 Mobile money</span><span>🏦 Bank transfer</span><span>💵 Cash on delivery</span></div>
         </div>
         <div class="hero-float a">📦 Order #ZP-5T3W7 shipped<small>Track it in My Orders</small></div>
-        <div class="hero-float b">✅ Payment verified by admin<small>Bank transfer · NLe 7,917.75</small></div>
+        <div class="hero-float b">✅ Payment verified<small>Bank transfer · Le 7,917.75</small></div>
       </div>
     </div>
   </section>
@@ -284,7 +289,7 @@ async function renderHome(app) {
     <div class="why-strip">
       <div class="why-card"><div class="ico">🔒</div><b>Secure payments</b><span>Mobile money &amp; bank transfer, verified by our team.</span></div>
       <div class="why-card"><div class="ico">🚚</div><b>Fast delivery</b><span>Free delivery in Freetown on orders over ${money(state.settings.freeShippingOverUSD)}.</span></div>
-      <div class="why-card"><div class="ico">💱</div><b>NLe & Dollars</b><span>Switch currency instantly — pay in the money you prefer.</span></div>
+      <div class="why-card"><div class="ico">💱</div><b>Prices in Leones</b><span>Every price is in Le, so there is nothing to convert.</span></div>
       <div class="why-card"><div class="ico">🤝</div><b>Local support</b><span>Real people in Freetown, ready to help with your order.</span></div>
     </div>
 
@@ -344,7 +349,7 @@ async function renderShop(app, params) {
           <button data-cat="" class="${!shopState.category ? 'on' : ''}">All products <span>${all.length}</span></button>
           ${state.settings.categories.map(c => `<button data-cat="${esc(c)}" class="${shopState.category === c ? 'on' : ''}">${esc(c)} <span>${counts[c] || 0}</span></button>`).join('')}
         </div>
-        <h4>Max price (${store.currency === 'SLE' ? 'NLe' : 'Dollars'})</h4>
+        <h4>Max price (Le)</h4>
         <input type="range" class="range-input" id="priceRange" min="5" max="400" step="5" value="${shopState.max}">
         <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:4px">
           <span>${money(5)}</span><b id="priceLabel" style="color:var(--brand-d)">${shopState.max >= 400 ? 'Any' : money(shopState.max)}</b>
@@ -409,13 +414,12 @@ async function renderProduct(app, id) {
         <span class="cat">${esc(p.category)}</span>
         <h1>${esc(p.name)}</h1>
         <div class="pd-rate">${stars(p.rating)} <b>${p.rating ? p.rating.toFixed(1) : 'No rating'}</b> · ${p.reviewCount} review${p.reviewCount === 1 ? '' : 's'}</div>
-        <div class="pd-price">${money(p.priceUSD)} <small>${secondCurrency(p.priceUSD)}</small></div>
+        <div class="pd-price">${money(p.priceUSD)}</div>
         <div style="font-size:13px;color:var(--muted)">Incl. all taxes · ${money(state.settings.freeShippingOverUSD)}+ order = free delivery</div>
         <p class="pd-desc">${esc(p.description)}</p>
         <div class="pd-meta">
           <span>Availability: <b>${out ? '<span style="color:var(--red)">Out of stock</span>' : p.stock <= 5 ? `<span style="color:var(--amber)">Only ${p.stock} left</span>` : `<span style="color:var(--ok-d)">In stock (${p.stock})</span>`}</b></span>
           <span>SKU: <b>${esc(p.id.toUpperCase())}</b></span>
-          <span>Currency: <b>${store.currency === 'SLE' ? 'NLe' : 'Dollars ($)'}</b></span>
         </div>
         ${hasSizes(p) && !out ? `<div class="size-block"><div class="size-label">Size: <b id="sizeLbl">Select a size</b></div><div id="pdSizes">${sizeChips(p, '')}</div></div>` : ''}
         <div class="qty-row">
@@ -465,7 +469,7 @@ async function renderProduct(app, id) {
           <div class="body">
             <span class="cat">${esc(r.category)}</span>
             <h3><a href="#/product/${esc(r.id)}">${esc(r.name)}</a></h3>
-            <div class="price-row"><div class="price">${money(r.priceUSD)}<small>${secondCurrency(r.priceUSD)}</small></div>
+            <div class="price-row"><div class="price">${money(r.priceUSD)}</div>
             <button class="add-btn" data-add="${esc(r.id)}">+</button></div>
           </div>
         </article>`).join('')}</div>
@@ -554,7 +558,7 @@ function renderCart(app) {
   app.innerHTML = `
   <div class="container page">
     <h1 class="page-title">Shopping cart</h1>
-    <p class="page-sub">${cartCount()} item${cartCount() === 1 ? '' : 's'} · prices shown in ${store.currency === 'SLE' ? 'NLe' : 'Dollars ($)'}</p>
+    <p class="page-sub">${cartCount()} item${cartCount() === 1 ? '' : 's'} · prices shown in Leones (Le)</p>
     <div class="checkout-layout">
       <div>
         <table class="cart-table">
@@ -702,8 +706,7 @@ async function renderCheckout(app) {
       ${c.disc ? `<div class="sum-row" style="color:var(--ok)"><span>Coupon ${esc(checkoutState.coupon.code)} (−${checkoutState.coupon.percent}%)</span><b>−${money(c.disc)}</b></div>` : ''}
       <div class="sum-row"><span>Delivery</span><span>${c.ship === 0 ? '<b class="free">FREE</b>' : money(c.ship)}</span></div>
       <div class="sum-row total"><span>Total</span><span>${money(c.total)}</span></div>
-      ${store.currency === 'SLE' ? `<div style="font-size:12.5px;color:var(--muted);text-align:right">≈ ${secondCurrency(c.total)} · rate NLe ${state.settings.exchangeRate}/$1</div>`
-      : `<div style="font-size:12.5px;color:var(--muted);text-align:right">≈ ${secondCurrency(c.total)}</div>`}`;
+      `;
     $('#placeAmt', app).textContent = money(c.total);
   }
   function selectMethod(m) {
@@ -765,10 +768,10 @@ async function renderCheckout(app) {
 }
 
 /* ----- Bank transfer / mobile money: the customer pays the store, then submits the transaction ID ----- */
-const nleText = (usd, rate) => 'NLe ' + (usd * (rate || state.settings.exchangeRate)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nleText = (usd, rate) => 'Le ' + (usd * (rate || state.settings.exchangeRate)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function transferPanelHtml(payment, order) {
   const pd = state.settings.paymentDetails || { bank: {}, momo: [] };
-  const amount = `<b style="font-size:19px">${nleText(payment.amountUSD, payment.exchangeRate)}</b> <span style="font-size:12.5px;color:var(--muted)">(≈ $${Number(payment.amountUSD).toFixed(2)})</span>`;
+  const amount = `<b style="font-size:19px">${nleText(payment.amountUSD, payment.exchangeRate)}</b> <span style="font-size:12.5px;color:var(--muted)"></span>`;
   if (payment.method === 'momo') {
     const list = (pd.momo || []).filter(m => m.number);
     return `
@@ -948,7 +951,6 @@ async function renderOrder(app, id) {
           <h2>Payment</h2>
           <div class="kv"><span>Method</span><b>${METHOD[o.paymentMethod] ? METHOD[o.paymentMethod].icon + ' ' + METHOD[o.paymentMethod].label : esc(o.paymentMethod)}</b></div>
           <div class="kv"><span>Status</span><b>${pill(o.paymentStatus)}</b></div>
-          <div class="kv"><span>Exchange rate</span><b>1 $ = NLe ${state.settings.exchangeRate}</b></div>
           ${payments.map(p => `
             <div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:13px;color:var(--muted)">
               <div style="display:flex;justify-content:space-between;gap:8px"><b style="color:var(--ink)">${esc(p.id)}</b> ${pill(p.status)}</div>
@@ -963,7 +965,6 @@ async function renderOrder(app, id) {
           ${o.discountUSD ? `<div class="kv"><span>Discount ${o.coupon ? '(' + esc(o.coupon) + ')' : ''}</span><b style="color:var(--ok)">−${money(o.discountUSD, o.exchangeRate)}</b></div>` : ''}
           <div class="kv"><span>Delivery</span><b>${o.shippingUSD === 0 ? 'FREE' : money(o.shippingUSD, o.exchangeRate)}</b></div>
           <div class="kv total"><span>Total</span><span>${money(o.totalUSD, o.exchangeRate)}</span></div>
-          <div style="font-size:12.5px;color:var(--muted);text-align:right">≈ ${secondCurrency(o.totalUSD)}</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px">
           <a class="btn ghost block" href="#/orders">← All my orders</a>
@@ -1223,7 +1224,7 @@ async function adminDashboard(c) {
   c.innerHTML = `
     <div class="section-head"><div><h2>Dashboard</h2><p>Store performance at a glance · ${s.products} products live</p></div></div>
     <div class="stat-grid">
-      <div class="stat-card"><div class="lab">Revenue</div><div class="val">${moneyCompact(s.revenueUSD)}</div><div class="sub">≈ ${secondCurrency(s.revenueUSD)} · all confirmed payments</div></div>
+      <div class="stat-card"><div class="lab">Revenue</div><div class="val">${moneyCompact(s.revenueUSD)}</div><div class="sub">all confirmed payments</div></div>
       <div class="stat-card gold"><div class="lab">Orders</div><div class="val">${s.orders}</div><div class="sub">${s.openOrders} open · ${s.paidOrders} paid</div></div>
       <div class="stat-card blue"><div class="lab">Customers</div><div class="val">${s.customers}</div><div class="sub">${s.pendingPayments} payment${s.pendingPayments === 1 ? '' : 's'} awaiting verification</div></div>
       <div class="stat-card purple"><div class="lab">Low stock</div><div class="val">${s.lowStock.length}</div><div class="sub">items with ≤ 5 units</div></div>
@@ -1275,16 +1276,16 @@ async function renderRatePanel(box) {
   box.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
       <div><h3 style="margin-bottom:2px">💱 Today's exchange rate</h3>
-        <div style="color:var(--muted);font-size:13px">1 US dollar = <b style="color:var(--ink)">NLe ${state.settings.exchangeRate}</b>${last ? ` · set ${fmtDate(last.at)} by ${esc(last.by)}` : ''}</div></div>
+        <div style="color:var(--muted);font-size:13px">1 US dollar = <b style="color:var(--ink)">Le ${state.settings.exchangeRate}</b>${last ? ` · set ${fmtDate(last.at)} by ${esc(last.by)}` : ''}</div></div>
       <div style="display:flex;gap:8px;align-items:center">
-        <span style="font-weight:700">$1 = NLe</span>
+        <span style="font-weight:700">$1 = Le</span>
         <input id="rateIn" type="number" step="0.01" min="0.01" value="${state.settings.exchangeRate}" style="width:110px;padding:9px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">
         <button class="btn sm" id="rateSave">Update rate</button>
       </div>
     </div>
     <div id="rateMsg"></div>
     ${hist.length > 1 ? `<details style="margin-top:10px"><summary style="cursor:pointer;color:var(--muted);font-size:13px">Rate history</summary>
-      <div style="margin-top:6px;font-size:13px">${hist.slice(0, 8).map(h => `<div class="kv"><span>${fmtDate(h.at)} · ${esc(h.by)}</span><b>NLe ${h.rate}</b></div>`).join('')}</div></details>` : ''}`;
+      <div style="margin-top:6px;font-size:13px">${hist.slice(0, 8).map(h => `<div class="kv"><span>${fmtDate(h.at)} · ${esc(h.by)}</span><b>Le ${h.rate}</b></div>`).join('')}</div></details>` : ''}`;
   $('#rateSave', box).addEventListener('click', async () => {
     try {
       state.settings = await api('/api/admin/settings', { method: 'PUT', body: { exchangeRate: $('#rateIn', box).value } });
@@ -1348,7 +1349,7 @@ function importCheck(r, catMap, names) {
   const cat = catMap.get(String(r.category || '').trim().toLowerCase());
   if (!cat) return r.category ? `Unknown category “${r.category}”` : 'Category is missing';
   const priceTxt = String(r.priceSLE || '').replace(/nle|le|,|\s/gi, '');
-  if (!/^\d+(\.\d+)?$/.test(priceTxt) || !(parseFloat(priceTxt) > 0)) return 'Price (NLe) must be a number above 0';
+  if (!/^\d+(\.\d+)?$/.test(priceTxt) || !(parseFloat(priceTxt) > 0)) return 'Price (Le) must be a number above 0';
   const st = String(r.stock || '').trim();
   if (st && !/^\d{1,7}$/.test(st)) return 'Stock must be a whole number';
   const img = String(r.image || '').trim();
@@ -1368,7 +1369,7 @@ function importDialog(existing, cats, onDone) {
   const downloadTemplate = () => {
     const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     const csv = '﻿' + [
-      ['Name', 'Category', 'Price (NLe)', 'Stock', 'Description', 'Image URL', 'Featured', 'Active', 'Sizes'],
+      ['Name', 'Category', 'Price (Le)', 'Stock', 'Description', 'Image URL', 'Featured', 'Active', 'Sizes'],
       ['Example T-shirt', cats[0] || 'Fashion', 250, 20, 'Soft cotton T-shirt', '', 'no', 'yes', 'S/M/L/XL'],
       ['Example snack pack', cats[1] || cats[0] || 'Food & Agro', 45.5, 100, '', '', 'no', 'yes', 'none']
     ].map(r => r.map(q).join(',')).join('\r\n');
@@ -1380,7 +1381,7 @@ function importDialog(existing, cats, onDone) {
     body.innerHTML = `
       <ol style="margin:0 0 14px 20px;line-height:1.8;color:var(--ink-2);font-size:14.5px">
         <li><button class="link-btn" id="impTpl">Download the template (CSV)</button> and open it in Excel or Google Sheets.</li>
-        <li>Fill in one product per row. Required: <b>Name, Category, Price (NLe)</b>. Categories must match the ones in Settings: <b>${esc(cats.join(', '))}</b>.</li>
+        <li>Fill in one product per row. Required: <b>Name, Category, Price (Le)</b>. Categories must match the ones in Settings: <b>${esc(cats.join(', '))}</b>.</li>
         <li>Save or download the sheet as <b>CSV</b> (Excel: File → Save As → CSV; Google Sheets: File → Download → CSV).</li>
         <li>Choose the file below. You'll see a preview before anything is added.</li>
       </ol>
@@ -1408,7 +1409,7 @@ function importDialog(existing, cats, onDone) {
     const idx = {};
     grid[0].forEach((h, i) => { const k = Object.keys(IMPORT_COLS).find(key => IMPORT_COLS[key].includes(norm(h))); if (k && idx[k] == null) idx[k] = i; });
     const missing = ['name', 'category', 'priceSLE'].filter(k => idx[k] == null);
-    if (missing.length) return drawStart('Column(s) not found: ' + missing.map(k => ({ name: 'Name', category: 'Category', priceSLE: 'Price (NLe)' }[k])).join(', ') + '. Please use the template.');
+    if (missing.length) return drawStart('Column(s) not found: ' + missing.map(k => ({ name: 'Name', category: 'Category', priceSLE: 'Price (Le)' }[k])).join(', ') + '. Please use the template.');
     if (grid.length - 1 > 500) return drawStart('Please import at most 500 products at a time.');
     const names = new Set(existing.map(p => p.name.trim().toLowerCase()));
     const rows = grid.slice(1).map((cells, i) => {
@@ -1427,7 +1428,7 @@ function importDialog(existing, cats, onDone) {
         ${bad ? `<span class="tag" style="background:#fdeaea;color:#b42318">${bad} will be skipped</span>` : ''}
       </div>
       <div class="table-wrap" style="max-height:320px;overflow:auto">
-        <table class="dtable"><thead><tr><th>Row</th><th>Name</th><th>Category</th><th>Price (NLe)</th><th>Stock</th><th>Check</th></tr></thead>
+        <table class="dtable"><thead><tr><th>Row</th><th>Name</th><th>Category</th><th>Price (Le)</th><th>Stock</th><th>Check</th></tr></thead>
         <tbody>${rows.slice(0, 150).map(r => `<tr><td>${r.line}</td><td>${esc(r.name)}</td><td>${esc(r.category)}</td><td>${esc(r.priceSLE)}</td><td>${esc(r.stock || '0')}</td>
           <td>${r.problem ? `<span style="color:var(--red);font-weight:600">${esc(r.problem)}</span>` : '<span style="color:#127a45;font-weight:700">✓ Ready</span>'}</td></tr>`).join('')}</tbody></table>
       </div>
@@ -1471,7 +1472,7 @@ async function adminProducts(c) {
           ${list.map(p => `<tr>
             <td><div class="mini"><img src="${esc(p.image)}" alt=""><div><b>${esc(p.name)}</b><span>${esc(p.id)}</span></div></div></td>
             <td>${esc(p.category)}</td>
-            <td><b>${money(p.priceUSD)}</b><br><span style="font-size:12px;color:var(--muted)">${secondCurrency(p.priceUSD)}</span></td>
+            <td><b>${money(p.priceUSD)}</b></td>
             <td>${p.stock <= 5 ? `<b style="color:var(--red)">${p.stock}</b>` : p.stock}</td>
             <td><label class="switch"><input type="checkbox" data-feat="${esc(p.id)}" ${p.featured ? 'checked' : ''}><span class="slider"></span></label></td>
             <td><label class="switch"><input type="checkbox" data-act="${esc(p.id)}" ${p.active ? 'checked' : ''}><span class="slider"></span></label></td>
@@ -1493,7 +1494,7 @@ async function adminProducts(c) {
         <div class="field"><label>Name *</label><input id="pfName" value="${p ? esc(p.name) : ''}" placeholder="Product name"></div>
         <div class="form-row">
           <div class="field"><label>Category</label><select id="pfCat">${cats.map(x => `<option ${p && p.category === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
-          <div class="field"><label>Price (NLe) *</label><input id="pfPrice" type="number" step="0.01" min="0" value="${p ? Math.round(p.priceUSD * state.settings.exchangeRate * 100) / 100 : ''}">
+          <div class="field"><label>Price (Le) *</label><input id="pfPrice" type="number" step="0.01" min="0" value="${p ? Math.round(p.priceUSD * state.settings.exchangeRate * 100) / 100 : ''}">
             <div class="hint" id="pfUsd"></div></div>
         </div>
         <div class="form-row">
@@ -1545,7 +1546,7 @@ async function adminProducts(c) {
       }
     });
     $$('[data-sz]', m).forEach(b => b.addEventListener('click', () => { $('#pfSizes', m).value = b.dataset.sz; }));
-    const showUsd = () => { const v = parseFloat($('#pfPrice', m).value); $('#pfUsd', m).textContent = v > 0 ? `≈ $${(v / state.settings.exchangeRate).toFixed(2)} at $1 = NLe ${state.settings.exchangeRate}` : ''; };
+    const showUsd = () => { const v = parseFloat($('#pfPrice', m).value); $('#pfUsd', m).textContent = ''; void v; };
     $('#pfPrice', m).addEventListener('input', showUsd); showUsd();
     const drop = $('#pfDrop', m), file = $('#pfFile', m);
     const setImg = async (f) => {
@@ -1943,22 +1944,22 @@ function adminSettings(c) {
         <h3>General</h3>
         <div class="field"><label>Store name</label><input id="stName" value="${esc(s.storeName)}"></div>
         <div class="form-row">
-          <div class="field"><label>Exchange rate (NLe per $1)</label><input id="stRate" type="number" step="0.01" min="0.01" value="${s.exchangeRate}">
-            <div class="hint">Update this whenever the dollar moves. NLe prices stay the same; dollar amounts follow this rate. Past orders keep the rate they were placed at.</div></div>
-          <div class="field"><label>Shipping fee (NLe)</label><input id="stShip" type="number" step="0.01" min="0" value="${s.shippingFeeSLE}"></div>
+          <div class="field"><label>Exchange rate (Le per $1)</label><input id="stRate" type="number" step="0.01" min="0.01" value="${s.exchangeRate}">
+            <div class="hint">Not shown to customers while the store is Leones only. Kept so the dollar view can return later.</div></div>
+          <div class="field"><label>Shipping fee (Le)</label><input id="stShip" type="number" step="0.01" min="0" value="${s.shippingFeeSLE}"></div>
         </div>
-        <div class="field"><label>Free shipping over (NLe)</label><input id="stFree" type="number" step="0.01" min="0" value="${s.freeShippingOverSLE}"></div>
+        <div class="field"><label>Free shipping over (Le)</label><input id="stFree" type="number" step="0.01" min="0" value="${s.freeShippingOverSLE}"></div>
         <div class="field"><label>Categories (comma separated)</label><input id="stCats" value="${esc(s.categories.join(', '))}"></div>
         <button class="btn" id="stSave">Save settings</button>
         <div id="stMsg"></div>
       </div>
       <div class="panel">
         <h3>Currency preview</h3>
-        <div class="kv"><span>Exchange rate</span><b>$1 = NLe ${s.exchangeRate}</b></div>
-        <div class="kv"><span>$10.00 shows as</span><b>NLe ${(10 * s.exchangeRate).toLocaleString('en-US', { minimumFractionDigits: 2 })}</b></div>
-        <div class="kv"><span>NLe 235.00 shows as</span><b>$${(235 / s.exchangeRate).toFixed(2)}</b></div>
-        <div class="kv"><span>Current customer view</span><b>${store.currency === 'SLE' ? 'NLe' : 'Dollars ($)'}</b></div>
-        <p style="font-size:13.5px;color:var(--muted);margin-top:10px">Customers toggle NLe/$ with the button in the header — both sides of the store always show the same value.</p>
+        <div class="kv"><span>Exchange rate</span><b>$1 = Le ${s.exchangeRate}</b></div>
+        <div class="kv"><span>$10.00 shows as</span><b>Le ${(10 * s.exchangeRate).toLocaleString('en-US', { minimumFractionDigits: 2 })}</b></div>
+        <div class="kv"><span>Le 235.00 shows as</span><b>$${(235 / s.exchangeRate).toFixed(2)}</b></div>
+        <div class="kv"><span>Customer view</span><b>Leones (Le) only</b></div>
+        <p style="font-size:13.5px;color:var(--muted);margin-top:10px">All prices are shown in Leones (Le). The dollar view is switched off for now.</p>
         <div class="divider" style="border-top:1px solid var(--line);margin:16px 0"></div>
         <h3>How payments work</h3>
         <p style="font-size:13.5px;color:var(--muted);line-height:1.7">
@@ -2069,7 +2070,7 @@ const LEGAL = {
 
 <h2>2. Products and prices</h2>
 <ul>
-  <li>Prices are in new Leones (NLe). Dollar prices are shown for convenience and use an exchange rate set by ZUPA that can change over time. The rate in effect when you place your order is recorded on that order and applies to it.</li>
+  <li>All prices are in Leones (Le). The price you see when you place your order is the price you pay.</li>
   <li>Stock is limited. Product photos and descriptions are as accurate as we can make them, but colours and packaging may vary a little.</li>
   <li>If a price is clearly wrong, we may cancel the order and refund anything you paid.</li>
 </ul>
@@ -2198,15 +2199,22 @@ function editProfileDialog() {
     <div class="modal-head"><h3>Edit profile</h3><button class="modal-x">✕</button></div>
     <div class="modal-body">
       <div id="epErr"></div>
+      <div class="field"><label>Your avatar</label>
+        <div class="av-grid" id="epAvatars">${[['', '', ''], ...AVATARS].map(a => `<button type="button" class="av-pick ${(u.avatar || '') === a[0] ? 'on' : ''}" data-av="${a[0]}" aria-label="${a[0] || 'Initial letter'}" title="${a[0] || 'Use my initial'}">${a[0] ? `<span class="av-bubble" style="width:44px;height:44px;border-radius:50%%;display:inline-flex;align-items:center;justify-content:center;background:${a[2]};font-size:25px">${a[1]}</span>` : avatarBubble({ name: u.name }, 44)}</button>`).join('')}</div></div>
       <div class="field"><label>Full name</label><input id="epName" value="${esc(u.name)}" autocomplete="name"></div>
       <div class="field"><label>Email</label><input value="${esc(u.email)}" disabled><div class="hint">Email cannot be changed.</div></div>
       <div class="field"><label>Phone</label><input id="epPhone" type="tel" value="${esc(u.phone || '')}" autocomplete="tel"></div>
       <div class="field"><label>City</label><input id="epCity" value="${esc(u.city || '')}"></div>
       <button class="btn block" id="epSave">Save changes</button>
     </div>`);
+  let pickedAv = u.avatar || '';
+  $$('.av-pick', m).forEach(b => b.addEventListener('click', () => {
+    pickedAv = b.dataset.av;
+    $$('.av-pick', m).forEach(x => x.classList.toggle('on', x === b));
+  }));
   $('#epSave', m).addEventListener('click', async () => {
     try {
-      const { user } = await api('/api/auth/profile', { method: 'PUT', body: { name: $('#epName', m).value, phone: $('#epPhone', m).value, city: $('#epCity', m).value } });
+      const { user } = await api('/api/auth/profile', { method: 'PUT', body: { name: $('#epName', m).value, phone: $('#epPhone', m).value, city: $('#epCity', m).value, avatar: pickedAv } });
       state.user = user; syncHeader(); closeModal(); toast('Profile updated ✅');
     } catch (e) { $('#epErr', m).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; }
   });
@@ -2271,14 +2279,9 @@ async function boot() {
   $('#searchForm').addEventListener('submit', (e) => {
     e.preventDefault();
     shopState.q = $('#searchInput').value.trim();
+    if (shopState.q) fetch('/api/search-log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ term: shopState.q }) }).catch(() => {});
     shopState.category = '';
     go(shopHash());
-  });
-  $('#currencyBtn').addEventListener('click', () => {
-    store.currency = store.currency === 'USD' ? 'SLE' : 'USD';
-    syncHeader();
-    toast(store.currency === 'SLE' ? 'Prices now in NLe' : 'Prices now in Dollars ($)');
-    route();
   });
   $('#hamburgerBtn').addEventListener('click', () => $('#mainNav').classList.toggle('open'));
   $('#userBtn').addEventListener('click', accountMenu);

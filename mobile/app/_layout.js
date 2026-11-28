@@ -26,6 +26,8 @@ function Shell() {
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="product/[id]" options={{ title: '' }} />
+        <Stack.Screen name="cart" options={{ title: 'Cart' }} />
+        <Stack.Screen name="orders" options={{ title: 'My Orders' }} />
         <Stack.Screen name="checkout" options={{ title: 'Checkout' }} />
         <Stack.Screen name="order/[id]" options={{ title: 'Order' }} />
         <Stack.Screen name="wishlist" options={{ title: 'Wishlist' }} />

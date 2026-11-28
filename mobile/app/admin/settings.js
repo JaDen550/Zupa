@@ -39,9 +39,9 @@ export default function StoreSettings() {
       <View style={{ padding: 16, gap: 12 }}>
         <Card>
           <Field label="Store name" value={f.storeName} onChangeText={set('storeName')} autoCapitalize="words" />
-          <Field label="Exchange rate (NLe per $1)" value={f.exchangeRate} onChangeText={set('exchangeRate')} keyboardType="decimal-pad" />
-          <Field label="Delivery fee (NLe)" value={f.shippingFeeSLE} onChangeText={set('shippingFeeSLE')} keyboardType="decimal-pad" />
-          <Field label="Free delivery over (NLe)" value={f.freeShippingOverSLE} onChangeText={set('freeShippingOverSLE')} keyboardType="decimal-pad" />
+          <Field label="Exchange rate (Le per $1)" value={f.exchangeRate} onChangeText={set('exchangeRate')} keyboardType="decimal-pad" />
+          <Field label="Delivery fee (Le)" value={f.shippingFeeSLE} onChangeText={set('shippingFeeSLE')} keyboardType="decimal-pad" />
+          <Field label="Free delivery over (Le)" value={f.freeShippingOverSLE} onChangeText={set('freeShippingOverSLE')} keyboardType="decimal-pad" />
           <Field label="Categories (comma separated)" value={f.categories} onChangeText={set('categories')} autoCapitalize="words" multiline style={{ marginBottom: 0 }} />
         </Card>
         <Text style={{ color: C.muted, fontSize: 12.5 }}>Changes apply instantly to the website and every customer's app.</Text>

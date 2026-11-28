@@ -533,3 +533,9 @@ input,select,textarea{font-family:inherit;font-size:14.5px;color:var(--ink)}
 .gal-x{position:absolute;top:3px;right:3px;width:22px;height:22px;border:none;border-radius:50%;background:rgba(31,33,36,.8);color:#fff;font-size:11px;cursor:pointer}
 .gal-add{width:76px;height:76px;border:1.5px dashed #fdba74;border-radius:10px;background:var(--brand-xl);color:var(--brand-d);font-size:11.5px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .gal-add span{font-size:22px;line-height:1}
+
+.av-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:8px}
+.av-pick{padding:4px;border:2px solid transparent;border-radius:50%;background:none;cursor:pointer;display:flex;justify-content:center}
+.av-pick:hover{border-color:var(--line)}
+.av-pick.on{border-color:var(--brand);background:var(--brand-xl)}
+.user-btn .av-bubble{margin:-4px 0 -4px -8px}

@@ -25,7 +25,7 @@ export function Sheet({ visible, title, onClose, children }) {
   );
 }
 
-const nleText = (usd, rate) => 'NLe ' + (usd * rate).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const nleText = (usd, rate) => 'Le ' + (usd * rate).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 /**
  * Bank transfer or mobile money. The customer pays the store's own account / wallet (details set by the

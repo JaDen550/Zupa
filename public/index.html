@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ZUPA — Your everyday shopping destination</title>
-<meta name="description" content="ZUPA — your everyday shopping destination in Sierra Leone. Fashion, electronics, groceries and more, delivered to your door. Pay in NLe or Dollars.">
+<meta name="description" content="ZUPA — your everyday shopping destination in Sierra Leone. Fashion, electronics, groceries and more, delivered to your door. Prices in Leones (Le).">
 <link rel="icon" type="image/png" href="favicon.png">
 <meta name="theme-color" content="#ea580c">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14,7 +14,7 @@
 </head>
 <body>
 
-<div class="announce">🚚 Free delivery in Freetown on orders over <b>$75</b> &nbsp;·&nbsp; Pay with Orange&nbsp;Money, Bank&nbsp;Transfer or Cash&nbsp;on&nbsp;Delivery &nbsp;·&nbsp; Prices in <b>NLe &amp; Dollars</b></div>
+<div class="announce">🚚 Free delivery in Freetown on orders over <b id="annFree">Le 1,800</b> &nbsp;·&nbsp; Pay with Orange&nbsp;Money, Bank&nbsp;Transfer or Cash&nbsp;on&nbsp;Delivery &nbsp;·&nbsp; Prices in <b>Leones (Le)</b></div>
 
 <header class="header">
   <div class="container header-inner">
@@ -36,12 +36,9 @@
     </form>
 
     <div class="header-actions">
-      <button class="currency-toggle" id="currencyBtn" title="Switch currency (NLe / Dollar)">
-        <span class="cur-opt" id="curLe">NLe</span><span class="cur-slash">/</span><span class="cur-opt" id="curUsd">$</span>
-      </button>
       <a class="icon-btn no-admin" href="#/wishlist" title="Wishlist">♥<span class="badge" id="wishBadge" hidden></span></a>
       <a class="icon-btn no-admin" href="#/cart" title="Cart">🛒<span class="badge" id="cartBadge" hidden></span></a>
-      <button class="user-btn" id="userBtn" title="Account">👤 <span id="userLabel">Sign in</span></button>
+      <button class="user-btn" id="userBtn" title="Account"><span id="userLabel">Sign in</span></button>
       <button class="hamburger" id="hamburgerBtn" aria-label="Menu">☰</button>
     </div>
   </div>
@@ -81,7 +78,7 @@
     <div>
       <h4>Payments accepted</h4>
       <p class="footer-pay">📱 Mobile Money &nbsp;🏦 Bank Transfer<br>💵 Cash on Delivery</p>
-      <p class="footer-pay">All prices switch live between <b>NLe</b> and <b>Dollars ($)</b>.</p>
+      <p class="footer-pay">All prices are in <b>Leones (Le)</b>.</p>
     </div>
   </div>
   <div class="container footer-bottom">© <span id="year"></span> ZUPA · Freetown, Sierra Leone · <a class="footer-inline" href="#/privacy">Privacy</a> · <a class="footer-inline" href="#/terms">Terms</a></div>

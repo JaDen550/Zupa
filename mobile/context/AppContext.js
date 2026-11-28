@@ -17,7 +17,7 @@ export function AppProvider({ children }) {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState(null);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [currency, setCurrencyState] = useState('USD');
+  const [currency, setCurrencyState] = useState('SLE');
   const [cart, setCartState] = useState([]); // [{productId, size?, qty}]
   const [wishlist, setWishlistState] = useState([]);
   const [serverUrl, setServerUrlState] = useState(DEFAULT_API_URL);
@@ -51,7 +51,7 @@ export function AppProvider({ children }) {
         getJSON('lm_cart', []), getJSON('lm_wishlist', []), getToken(), getJSON('lm_settings', null)
       ]);
       setBaseUrl(url); setServerUrlState(url);
-      setCurrencyState(cur); setCartState(cartS); setWishlistState(wish);
+      setCurrencyState('SLE'); setCartState(cartS); setWishlistState(wish);
       if (cachedSettings) setSettings(cachedSettings);
       setUnauthorizedHandler(signOutLocal);
       if (tok) {
@@ -80,7 +80,7 @@ export function AppProvider({ children }) {
   };
 
   // ---- prefs ----
-  const setCurrency = (c) => { setCurrencyState(c); setJSON('lm_currency', c); };
+  const setCurrency = () => {}; // Leones only for now
   const setServerUrl = async (u) => {
     const clean = (u || DEFAULT_API_URL).trim().replace(/\/+$/, '');
     setBaseUrl(clean); setServerUrlState(clean); await setJSON('lm_server', clean);

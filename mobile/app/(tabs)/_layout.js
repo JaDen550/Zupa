@@ -28,8 +28,6 @@ export default function TabsLayout() {
       }}>
       <Tabs.Screen name="index" options={{ title: 'Home', headerShown: false, tabBarIcon: icon('home') }} />
       <Tabs.Screen name="shop" options={{ title: 'Shop', tabBarIcon: icon('storefront') }} />
-      <Tabs.Screen name="cart" options={{ title: 'Cart', href: null, headerLeft: back }} />
-      <Tabs.Screen name="orders" options={{ title: 'My Orders', href: null, headerLeft: back }} />
       <Tabs.Screen name="account" options={{ title: 'Account', tabBarIcon: icon('person') }} />
     </Tabs>
   );

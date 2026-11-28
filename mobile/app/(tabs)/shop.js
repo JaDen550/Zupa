@@ -25,6 +25,7 @@ export default function Shop() {
 
   // jump to a category when arriving from the home screen
   useEffect(() => { if (params.category !== undefined) setCategory(String(params.category || '')); }, [params.category]);
+  useEffect(() => { if (params.q) { setSearch(String(params.q)); setCategory(''); api('/api/search-log', { method: 'POST', auth: false, body: { term: String(params.q) } }).catch(() => {}); } }, [params.q]);
 
   const load = async (isRefresh) => {
     if (isRefresh) setRefreshing(true);
@@ -48,7 +49,7 @@ export default function Shop() {
           <Ionicons name="search" size={18} color={C.muted} />
           <TextInput
             value={search} onChangeText={setSearch} placeholder="Search products…" placeholderTextColor="#a8a29b"
-            returnKeyType="search" style={{ flex: 1, paddingVertical: 12, paddingHorizontal: 8, fontSize: 15.5, color: C.ink }}
+            returnKeyType="search" onSubmitEditing={() => { if (search.trim().length > 1) api('/api/search-log', { method: 'POST', auth: false, body: { term: search.trim() } }).catch(() => {}); }} style={{ flex: 1, paddingVertical: 12, paddingHorizontal: 8, fontSize: 15.5, color: C.ink }}
           />
           {search ? <Ionicons name="close-circle" size={18} color={C.muted} onPress={() => setSearch('')} /> : null}
         </View>
