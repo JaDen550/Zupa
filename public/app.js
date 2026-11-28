@@ -28,7 +28,8 @@ function guardImages(root) {
 }
 const fmtDate = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+// Dollar amounts must stay precise (not rounded to cents), otherwise Le 200 turns into Le 199.99.
+const round2 = (n) => Math.round(n * 1e8) / 1e8;
 
 /* ---------- state ---------- */
 const store = {
