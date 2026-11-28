@@ -1718,7 +1718,7 @@ async function adminOrders(c) {
       <div class="modal-body">
         <p style="font-size:14px;color:var(--muted);margin-bottom:14px">Use this for cash collected, POS charges or bank transfers received — the <b>admin-side</b> payment flow.</p>
         <div id="rpErr"></div>
-        <div class="field"><label>Amount (USD)</label><input id="rpAmt" type="number" step="0.01" value="${o.totalUSD}"></div>
+        <div class="field"><label>Amount received (Le)</label><input id="rpAmt" type="number" step="0.01" value="${Math.round(o.totalUSD * o.exchangeRate * 100) / 100}"></div>
         <div class="field"><label>Method</label><select id="rpMethod"><option value="cod">Cash on delivery</option><option value="bank">Bank transfer</option><option value="momo">Mobile money</option><option value="manual">POS / other</option></select></div>
         <div class="field"><label>Note</label><input id="rpNote" placeholder="e.g. Cash collected by rider"></div>
         <button class="btn block" id="rpSave">Record payment</button>
@@ -1726,7 +1726,7 @@ async function adminOrders(c) {
     $('#rpSave', m).addEventListener('click', async () => {
       const btn = $('#rpSave', m); btn.disabled = true; btn.textContent = 'Saving…';
       try {
-        await api('/api/admin/payments', { method: 'POST', body: { orderId: o.id, amountUSD: $('#rpAmt', m).value, method: $('#rpMethod', m).value, note: $('#rpNote', m).value } });
+        await api('/api/admin/payments', { method: 'POST', body: { orderId: o.id, amountUSD: (parseFloat($('#rpAmt', m).value) || 0) / (o.exchangeRate || state.settings.exchangeRate), method: $('#rpMethod', m).value, note: $('#rpNote', m).value } });
         closeModal(); toast('Payment recorded & order marked paid ✅'); adminOrders(c);
       } catch (e) { $('#rpErr', m).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; btn.disabled = false; btn.textContent = 'Record payment'; }
     });

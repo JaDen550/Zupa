@@ -46,6 +46,8 @@ if (storage) {
   app.use('/api', (req, res, next) => { storage.refresh().then(() => next(), () => next()); });
 }
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+// Dollar amounts are kept very precise. Rounding them to cents made Leone totals drift (Le 200 showed as Le 199.99).
+const roundUSD = (n) => Math.round(n * 1e8) / 1e8;
 const uid = (p) => p + '-' + crypto.randomBytes(5).toString('hex').toUpperCase();
 
 /* One-time data upgrades for databases created by older versions */
@@ -117,9 +119,9 @@ db.orders.forEach((o) => { if (!o.exchangeRate) o.exchangeRate = _r0; });
 db.payments.forEach((x) => { if (!x.exchangeRate) { const o = db.orders.find((q) => q.id === x.orderId); x.exchangeRate = (o && o.exchangeRate) || _r0; } });
 function applyRate() {
   const r = db.settings.exchangeRate;
-  db.products.forEach((p) => { p.priceUSD = Math.round((p.priceSLE / r) * 10000) / 10000; });
-  db.settings.shippingFeeUSD = Math.round((db.settings.shippingFeeSLE / r) * 10000) / 10000;
-  db.settings.freeShippingOverUSD = Math.round((db.settings.freeShippingOverSLE / r) * 10000) / 10000;
+  db.products.forEach((p) => { p.priceUSD = roundUSD(p.priceSLE / r); });
+  db.settings.shippingFeeUSD = roundUSD(db.settings.shippingFeeSLE / r);
+  db.settings.freeShippingOverUSD = roundUSD(db.settings.freeShippingOverSLE / r);
 }
 applyRate();
 // Where customers send money. Filled in by the store owner under Admin -> Settings (never kept in the code).
@@ -570,17 +572,17 @@ app.post('/api/orders', auth, (req, res) => {
     lineItems.push(line);
   }
 
-  let subtotalUSD = round2(lineItems.reduce((s, i) => s + i.priceUSD * i.qty, 0));
+  let subtotalUSD = roundUSD(lineItems.reduce((s, i) => s + i.priceUSD * i.qty, 0));
   let discountUSD = 0;
   let couponObj = null;
   if (coupon) {
     couponObj = db.coupons.find((c) => c.code.toUpperCase() === String(coupon).toUpperCase() && c.active);
     if (!couponObj) return res.status(400).json({ error: 'Invalid coupon code.' });
-    discountUSD = round2((subtotalUSD * couponObj.percent) / 100);
+    discountUSD = roundUSD((subtotalUSD * couponObj.percent) / 100);
   }
   const s = db.settings;
   const shippingUSD = subtotalUSD - discountUSD >= s.freeShippingOverUSD ? 0 : s.shippingFeeUSD;
-  const totalUSD = round2(subtotalUSD - discountUSD + shippingUSD);
+  const totalUSD = roundUSD(subtotalUSD - discountUSD + shippingUSD);
 
   // decrement stock
   for (const it of lineItems) {
@@ -669,7 +671,7 @@ app.use('/api/admin', auth, adminOnly);
 
 app.get('/api/admin/stats', (req, res) => {
   const completed = db.payments.filter((p) => p.status === 'completed');
-  const revenueUSD = round2(completed.reduce((s, p) => s + p.amountUSD, 0));
+  const revenueUSD = roundUSD(completed.reduce((s, p) => s + p.amountUSD, 0));
   const paidOrders = db.orders.filter((o) => ['paid', 'processing', 'shipped', 'delivered'].includes(o.status));
   const customers = db.users.filter((u) => u.role === 'customer');
   const lowStock = db.products.filter((p) => p.stock <= 5).map((p) => ({ id: p.id, name: p.name, stock: p.stock }));
@@ -737,7 +739,7 @@ function bestSellers(days) {
     if (new Date(o.createdAt).getTime() < since) continue;
     for (const it of o.items) {
       const r = map.get(it.productId) || { productId: it.productId, name: it.name, image: it.image, units: 0, revenueUSD: 0, orders: 0, lastSoldAt: o.createdAt };
-      r.units += it.qty; r.revenueUSD = round2(r.revenueUSD + it.qty * it.priceUSD); r.orders += 1;
+      r.units += it.qty; r.revenueUSD = roundUSD(r.revenueUSD + it.qty * it.priceUSD); r.orders += 1;
       if (new Date(o.createdAt) > new Date(r.lastSoldAt)) r.lastSoldAt = o.createdAt;
       map.set(it.productId, r);
     }
@@ -794,7 +796,7 @@ app.get('/api/admin/audit', ownerOnly, (req, res) => res.json([...db.audit].reve
 function setPrice(p, b) {
   if (b.priceSLE != null && b.priceSLE !== '') p.priceSLE = round2(Math.max(0, parseFloat(b.priceSLE) || 0));
   else if (b.priceUSD != null) p.priceSLE = round2(Math.max(0, parseFloat(b.priceUSD) || 0) * db.settings.exchangeRate);
-  p.priceUSD = Math.round((p.priceSLE / db.settings.exchangeRate) * 10000) / 10000;
+  p.priceUSD = roundUSD(p.priceSLE / db.settings.exchangeRate);
 }
 
 /* products CRUD */
@@ -1014,7 +1016,7 @@ app.post('/api/admin/payments', (req, res) => {
   const { orderId, amountUSD, method, note } = req.body || {};
   const o = db.orders.find((x) => x.id === orderId);
   if (!o) return res.status(404).json({ error: 'Order not found.' });
-  const amt = round2(parseFloat(amountUSD));
+  const amt = roundUSD(parseFloat(amountUSD));
   if (!(amt > 0)) return res.status(400).json({ error: 'Enter a valid amount.' });
   const nowIso = new Date().toISOString();
   const p = {
