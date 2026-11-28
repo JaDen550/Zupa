@@ -169,6 +169,11 @@ function syncHeader() {
 /* ---------- cart helpers ---------- */
 const SIZE_NAMES = { XS: 'Extra small', S: 'Small', M: 'Medium', L: 'Large', XL: 'Extra large', XXL: '2X large', XXXL: '3X large' };
 const sizeName = (z) => SIZE_NAMES[z] || (/^\d+(\.\d+)?$/.test(z) ? 'Size ' + z : z);
+const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const unitOf = (x) => (x && x.unit) || '';
+// "Bundle of 100" / "1 bundle = 100 pieces" for products sold in bundles, packs, cartons...
+const unitNote = (x) => unitOf(x) ? `${cap1(x.unit)} of ${x.unitQty || 1}` : '';
+const unitCount = (x, n) => unitOf(x) ? `${n} ${x.unit}${n === 1 || x.unit === 'dozen' ? '' : 's'}` : String(n);
 const hasSizes = (p) => !!(p && Array.isArray(p.sizes) && p.sizes.length);
 const lineKey = (i) => i.id + (i.size ? '|' + i.size : '');
 const sizeChips = (p, selected) => `<div class="sizes" role="group" aria-label="Choose a size">${p.sizes.map(z => `<button type="button" class="size-chip ${z === selected ? 'on' : ''}" data-size="${esc(z)}" title="${esc(sizeName(z))}" aria-label="${esc(sizeName(z))}">${esc(z)}</button>`).join('')}</div>`;
@@ -227,8 +232,9 @@ function pCard(p) {
       <span class="cat">${esc(p.category)}</span>
       <h3><a href="#/product/${esc(p.id)}">${esc(p.name)}</a></h3>
       <div class="rate">${stars(p.rating)} <span>${p.rating ? p.rating.toFixed(1) : 'New'}${p.reviewCount ? ' (' + p.reviewCount + ')' : ''}</span></div>
+      ${unitOf(p) ? `<div class="unit-tag">📦 ${esc(unitNote(p))}</div>` : ''}
       <div class="price-row">
-        <div class="price">${money(p.priceUSD)}</div>
+        <div class="price">${money(p.priceUSD)}${unitOf(p) ? `<small class="per">per ${esc(p.unit)}</small>` : ''}</div>
         <button class="add-btn" data-add="${esc(p.id)}" ${out ? 'disabled' : ''} title="${hasSizes(p) ? 'Choose size' : 'Add to cart'}">+</button>
       </div>
       ${out ? '<div class="stock-out">Out of stock</div>' : p.stock <= 5 ? `<div class="stock-low">Only ${p.stock} left</div>` : ''}
@@ -414,11 +420,12 @@ async function renderProduct(app, id) {
         <span class="cat">${esc(p.category)}</span>
         <h1>${esc(p.name)}</h1>
         <div class="pd-rate">${stars(p.rating)} <b>${p.rating ? p.rating.toFixed(1) : 'No rating'}</b> · ${p.reviewCount} review${p.reviewCount === 1 ? '' : 's'}</div>
-        <div class="pd-price">${money(p.priceUSD)}</div>
+        <div class="pd-price">${money(p.priceUSD)}${unitOf(p) ? ` <small class="per">per ${esc(p.unit)}</small>` : ''}</div>
+        ${unitOf(p) ? `<div class="unit-box">📦 <b>Sold per ${esc(p.unit)}</b> · 1 ${esc(p.unit)} = ${p.unitQty || 1} pieces. You are buying the whole ${esc(p.unit)}, not single pieces.</div>` : ''}
         <div style="font-size:13px;color:var(--muted)">Incl. all taxes · ${money(state.settings.freeShippingOverUSD)}+ order = free delivery</div>
         <p class="pd-desc">${esc(p.description)}</p>
         <div class="pd-meta">
-          <span>Availability: <b>${out ? '<span style="color:var(--red)">Out of stock</span>' : p.stock <= 5 ? `<span style="color:var(--amber)">Only ${p.stock} left</span>` : `<span style="color:var(--ok-d)">In stock (${p.stock})</span>`}</b></span>
+          <span>Availability: <b>${out ? '<span style="color:var(--red)">Out of stock</span>' : p.stock <= 5 ? `<span style="color:var(--amber)">Only ${unitCount(p, p.stock)} left</span>` : `<span style="color:var(--ok-d)">In stock (${unitCount(p, p.stock)})</span>`}</b></span>
           <span>SKU: <b>${esc(p.id.toUpperCase())}</b></span>
         </div>
         ${hasSizes(p) && !out ? `<div class="size-block"><div class="size-label">Size: <b id="sizeLbl">Select a size</b></div><div id="pdSizes">${sizeChips(p, '')}</div></div>` : ''}
@@ -569,6 +576,7 @@ function renderCart(app) {
               <td><div class="cart-item">
                 <a href="#/product/${esc(r.p.id)}"><img src="${esc(r.p.image)}" alt=""></a>
                 <div><b><a href="#/product/${esc(r.p.id)}">${esc(r.p.name)}</a></b><span>${esc(r.p.category)}</span>
+                  ${unitOf(r.p) ? `<span class="cart-size">📦 ${esc(unitNote(r.p))}</span>` : ''}
                   ${hasSizes(r.p) ? (r.size ? `<span class="cart-size">Size: <b>${esc(r.size)}</b> · ${esc(sizeName(r.size))}</span>` : `<select class="cart-size-pick" data-setsize="${esc(lineKey(r))}"><option value="">Choose size…</option>${r.p.sizes.map(z => `<option value="${esc(z)}">${esc(z)} · ${esc(sizeName(z))}</option>`).join('')}</select>`) : ''}</div>
               </div></td>
               <td>${money(r.p.priceUSD)}</td>
@@ -673,7 +681,7 @@ async function renderCheckout(app) {
           ${rows.map(r => `
           <div class="mini-item">
             <img src="${esc(r.p.image)}" alt="">
-            <div><b>${esc(r.p.name)}</b><span>${r.size ? 'Size ' + esc(r.size) + ' · ' : ''}Qty ${r.qty} · ${money(r.p.priceUSD)} each</span></div>
+            <div><b>${esc(r.p.name)}</b><span>${r.size ? 'Size ' + esc(r.size) + ' · ' : ''}${unitOf(r.p) ? esc(unitCount(r.p, r.qty)) + ' (' + esc(unitNote(r.p)) + ')' : 'Qty ' + r.qty} · ${money(r.p.priceUSD)} each</span></div>
             <span class="m-price">${money(round2(r.p.priceUSD * r.qty))}</span>
           </div>`).join('')}
         </div>
@@ -932,7 +940,7 @@ async function renderOrder(app, id) {
           ${o.items.map(it => `
             <div class="item-line">
               <img src="${esc(it.image)}" alt="">
-              <div class="m"><b>${esc(it.name)}</b><span>${it.size ? 'Size ' + esc(it.size) + ' · ' : ''}Qty ${it.qty} · ${money(it.priceUSD, o.exchangeRate)} each</span></div>
+              <div class="m"><b>${esc(it.name)}</b><span>${it.size ? 'Size ' + esc(it.size) + ' · ' : ''}${it.unit ? esc(unitCount(it, it.qty)) + ' (' + esc(unitNote(it)) + ')' : 'Qty ' + it.qty} · ${money(it.priceUSD, o.exchangeRate)} each</span></div>
               <div class="amt">${money(round2(it.priceUSD * it.qty))}</div>
             </div>`).join('')}
         </div>
@@ -1498,7 +1506,7 @@ async function adminProducts(c) {
             <div class="hint" id="pfUsd"></div></div>
         </div>
         <div class="form-row">
-          <div class="field"><label>Stock</label><input id="pfStock" type="number" min="0" value="${p ? p.stock : 10}"></div>
+          <div class="field"><label>Stock <small id="pfStockHint" style="font-weight:500;color:var(--muted)"></small></label><input id="pfStock" type="number" min="0" value="${p ? p.stock : 10}"></div>
           <div class="field"><label>Product image</label>
             <div class="dropzone" id="pfDrop" tabindex="0" role="button" aria-label="Upload product image">
               <img id="pfPreview" src="${esc(p ? p.image : '')}" alt="" ${p ? '' : 'hidden'}>
@@ -1508,6 +1516,12 @@ async function adminProducts(c) {
             <input type="hidden" id="pfImage" value="${p ? esc(p.image) : ''}">
           </div>
         </div>
+        <div class="field"><label>Sold as</label>
+          <div class="form-row">
+            <select id="pfUnit"><option value="">Single item (default)</option>${['bundle', 'pack', 'box', 'carton', 'dozen', 'set'].map(u => `<option value="${u}" ${p && p.unit === u ? 'selected' : ''}>${cap1(u)}</option>`).join('')}</select>
+            <input id="pfUnitQty" type="number" min="1" step="1" value="${p && p.unit ? p.unitQty || 1 : ''}" placeholder="Pieces in each, e.g. 100">
+          </div>
+          <div class="hint" id="pfUnitHint">Use this when customers buy a bundle, pack or carton instead of one piece. The price and the stock are then per bundle.</div></div>
         <div class="field"><label>More photos <small style="font-weight:500;color:var(--muted)">(optional · e.g. the item on a model, other angles · up to 8)</small></label>
           <div class="gal-edit" id="pfGal"></div>
           <input type="file" id="pfGalFile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
@@ -1545,6 +1559,14 @@ async function adminProducts(c) {
         } catch (er) { msg.textContent = er.message; }
       }
     });
+    const syncUnit = () => {
+      const u = $('#pfUnit', m).value, q = $('#pfUnitQty', m);
+      q.style.display = u ? '' : 'none';
+      if (u === 'dozen' && !q.value) q.value = 12;
+      $('#pfStockHint', m).textContent = u ? `(number of ${u}s in stock)` : '';
+      $('#pfUnitHint', m).textContent = u ? `Price (Le) is for one ${u}${q.value ? ' of ' + q.value + ' pieces' : ''}. Customers buy whole ${u}s.` : 'Use this when customers buy a bundle, pack or carton instead of one piece. The price and the stock are then per bundle.';
+    };
+    $('#pfUnit', m).addEventListener('change', syncUnit); $('#pfUnitQty', m).addEventListener('input', syncUnit); syncUnit();
     $$('[data-sz]', m).forEach(b => b.addEventListener('click', () => { $('#pfSizes', m).value = b.dataset.sz; }));
     const showUsd = () => { const v = parseFloat($('#pfPrice', m).value); $('#pfUsd', m).textContent = ''; void v; };
     $('#pfPrice', m).addEventListener('input', showUsd); showUsd();
@@ -1581,7 +1603,8 @@ async function adminProducts(c) {
         priceSLE: $('#pfPrice', m).value, stock: $('#pfStock', m).value,
         image: $('#pfImage', m).value.trim(), description: $('#pfDesc', m).value,
         featured: $('#pfFeat', m).checked, active: $('#pfActive', m).checked,
-        sizes: $('#pfSizes', m).value, gallery
+        sizes: $('#pfSizes', m).value, gallery,
+        unit: $('#pfUnit', m).value, unitQty: $('#pfUnitQty', m).value
       };
       try {
         if (p) await api('/api/admin/products/' + p.id, { method: 'PUT', body });

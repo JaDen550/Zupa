@@ -5,7 +5,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useApp } from '../../context/AppContext';
 import { api, imageUrl } from '../../lib/api';
 import { useLoad } from '../../lib/hooks';
-import { fmtDate } from '../../lib/format';
+import { unitNote, fmtDate } from '../../lib/format';
 import { C, METHOD, ORDER_FLOW, R, STATUS } from '../../lib/theme';
 import { Badge, Button, Card, ErrorBox, Loading, Page, Row } from '../../components/ui';
 import { TransferModal } from '../../components/PaymentModals';
@@ -132,7 +132,7 @@ export default function OrderScreen() {
                 <Image source={{ uri: imageUrl(i.image) }} style={{ width: 50, height: 50, borderRadius: R.s, backgroundColor: C.brandXL }} />
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={2} style={{ fontWeight: '700', color: C.ink }}>{i.name}</Text>
-                  <Text style={{ color: C.muted, fontSize: 12.5 }}>{i.size ? 'Size ' + i.size + ' · ' : ''}{i.qty} × {fmt(i.priceUSD, o.exchangeRate)}</Text>
+                  <Text style={{ color: C.muted, fontSize: 12.5 }}>{i.size ? 'Size ' + i.size + ' · ' : ''}{i.unit ? unitNote(i) + ' · ' : ''}{i.qty} × {fmt(i.priceUSD, o.exchangeRate)}</Text>
                 </View>
                 <Text style={{ fontWeight: '800', color: C.brandD }}>{fmt(i.priceUSD * i.qty, o.exchangeRate)}</Text>
               </View>

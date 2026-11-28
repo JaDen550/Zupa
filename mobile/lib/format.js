@@ -25,3 +25,6 @@ export function fmtDate(iso) {
   return `${fmtDay(iso)}, ${p2(d.getHours())}:${p2(d.getMinutes())}`;
 }
 export const stars = (r) => '★'.repeat(Math.round(r)) + '☆'.repeat(5 - Math.round(r));
+
+// Products sold in bundles / packs / cartons: "Bundle of 100".
+export const unitNote = (x) => (x && x.unit ? x.unit.charAt(0).toUpperCase() + x.unit.slice(1) + ' of ' + (x.unitQty || 1) : '');

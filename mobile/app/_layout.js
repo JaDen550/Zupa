@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -47,5 +47,22 @@ export default function Root() {
         <Shell />
       </AppProvider>
     </GestureHandlerRootView>
+  );
+}
+
+// If a screen crashes, show what went wrong instead of silently restarting the app.
+export function ErrorBoundary({ error, retry }) {
+  return (
+    <View style={{ flex: 1, backgroundColor: '#fff', padding: 24, paddingTop: 70 }}>
+      <Text style={{ fontSize: 20, fontWeight: '800', color: C.ink }}>Something went wrong on this screen</Text>
+      <Text style={{ color: C.muted, marginTop: 6 }}>Please screenshot this and send it to support.</Text>
+      <ScrollView style={{ marginTop: 14, backgroundColor: '#f6f6f6', borderRadius: 10, padding: 12 }}>
+        <Text selectable style={{ color: '#b91c1c', fontWeight: '700' }}>{String((error && error.message) || error)}</Text>
+        <Text selectable style={{ color: '#444', fontSize: 11, marginTop: 8 }}>{String((error && error.stack) || '').split('\n').slice(0, 8).join('\n')}</Text>
+      </ScrollView>
+      <Pressable onPress={retry} style={{ marginTop: 16, backgroundColor: C.brand, borderRadius: 12, padding: 14, alignItems: 'center' }}>
+        <Text style={{ color: '#fff', fontWeight: '800' }}>Try again</Text>
+      </Pressable>
+    </View>
   );
 }

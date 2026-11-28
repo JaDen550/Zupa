@@ -68,10 +68,16 @@ export default function ProductScreen() {
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 10 }}>
             <Text style={{ fontSize: 28, fontWeight: '900', color: C.brandD }}>{fmt(p.priceUSD)}</Text>
+            {p.unit ? <Text style={{ color: C.muted, fontSize: 15, fontWeight: '600' }}>per {p.unit}</Text> : null}
             <Text style={{ color: C.muted, fontSize: 15 }}>{fmt2(p.priceUSD)}</Text>
           </View>
+          {p.unit ? (
+            <View style={{ marginTop: 10, padding: 12, borderRadius: R.m, backgroundColor: C.brandL }}>
+              <Text style={{ color: C.ink2, fontSize: 14 }}>📦 <Text style={{ fontWeight: '800' }}>Sold per {p.unit}</Text> · 1 {p.unit} = {p.unitQty || 1} pieces. You are buying the whole {p.unit}, not single pieces.</Text>
+            </View>
+          ) : null}
           <Text style={{ marginTop: 6, fontWeight: '700', color: out ? C.red : p.stock <= 5 ? C.amber : C.ok }}>
-            {out ? 'Out of stock' : p.stock <= 5 ? `Only ${p.stock} left` : 'In stock'}
+            {out ? 'Out of stock' : p.stock <= 5 ? `Only ${p.stock} ${p.unit || ''} left` : p.unit ? `In stock (${p.stock} ${p.unit}${p.stock === 1 || p.unit === 'dozen' ? '' : 's'})` : 'In stock'}
           </Text>
           <Text style={{ color: C.ink2, lineHeight: 22, marginTop: 12, fontSize: 15 }}>{p.description}</Text>
 

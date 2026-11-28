@@ -158,6 +158,16 @@ function cleanGallery(v) {
   return out.slice(0, 8);
 }
 db.products.forEach((p) => { if (!Array.isArray(p.gallery)) p.gallery = []; });
+// Selling unit: some products are sold in bundles, packs, cartons... (e.g. party wrist passes: 1 bundle = 100 passes).
+// The price and the stock are per unit (per bundle), and "unitQty" says how many pieces are inside.
+const UNITS = ['bundle', 'pack', 'box', 'carton', 'dozen', 'set'];
+function cleanUnit(unit, qty) {
+  const u = String(unit || '').trim().toLowerCase();
+  if (!UNITS.includes(u)) return { unit: '', unitQty: 1 };
+  const n = parseInt(qty, 10);
+  return { unit: u, unitQty: n >= 1 && n <= 100000 ? n : (u === 'dozen' ? 12 : 1) };
+}
+db.products.forEach((p) => { if (p.unit == null) Object.assign(p, cleanUnit('', 1)); });
 save();
 const MOMO_PROVIDERS = ['Orange Money', 'Africell Money', 'QMoney'];
 const bankReady = () => { const b = db.settings.paymentDetails.bank; return !!(b.bankName && b.accountName && b.accountNumber); };
@@ -551,6 +561,7 @@ app.post('/api/orders', auth, (req, res) => {
     wanted[p.id] = (wanted[p.id] || 0) + qty;
     if (p.stock < wanted[p.id]) return res.status(400).json({ error: `Only ${p.stock} left of “${p.name}”.` });
     const line = { productId: p.id, name: p.name, priceUSD: p.priceUSD, qty, image: p.image };
+    if (p.unit) { line.unit = p.unit; line.unitQty = p.unitQty || 1; }
     if (Array.isArray(p.sizes) && p.sizes.length) {
       const size = String(it.size == null ? '' : it.size).trim().toUpperCase();
       if (!p.sizes.includes(size)) return res.status(400).json({ error: `Please choose a size for “${p.name}”.` });
@@ -803,6 +814,7 @@ app.post('/api/admin/products', (req, res) => {
     description: String(b.description || '').slice(0, 2000),
     sizes: b.sizes != null ? cleanSizes(b.sizes) : suggestSizes({ name: b.name }),
     gallery: cleanGallery(b.gallery),
+    ...cleanUnit(b.unit, b.unitQty),
     reviews: [], createdAt: new Date().toISOString(),
     createdById: req.user.id, createdByName: req.user.name   // set by the server, never trusted from the browser
   };
@@ -851,7 +863,7 @@ app.post('/api/admin/products/bulk', (req, res) => {
     if (db.products.find((x) => x.id === id)) id = uid('p');
     const p = {
       id, name: v.name, category: v.category, priceUSD: 0, priceSLE: 0, stock: v.stock, active: v.active, featured: v.featured,
-      image: v.image, description: v.description, sizes: v.sizes, gallery: [], reviews: [], createdAt: new Date().toISOString(),
+      image: v.image, description: v.description, sizes: v.sizes, gallery: [], unit: '', unitQty: 1, reviews: [], createdAt: new Date().toISOString(),
       createdById: req.user.id, createdByName: req.user.name
     };
     setPrice(p, { priceSLE: v.price });
@@ -875,6 +887,7 @@ app.put('/api/admin/products/:id', (req, res) => {
   if (b.description != null) p.description = String(b.description).slice(0, 2000);
   if (b.sizes != null) p.sizes = cleanSizes(b.sizes);
   if (b.gallery != null) p.gallery = cleanGallery(b.gallery);
+  if (b.unit != null) Object.assign(p, cleanUnit(b.unit, b.unitQty));
   p.updatedById = req.user.id; p.updatedByName = req.user.name; p.updatedAt = new Date().toISOString();
   logAudit(req, 'product.update', p.id);
   save();

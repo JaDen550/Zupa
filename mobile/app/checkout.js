@@ -6,6 +6,7 @@ import { useApp } from '../context/AppContext';
 import { api } from '../lib/api';
 import { useLoad } from '../lib/hooks';
 import { C, R, METHOD } from '../lib/theme';
+import { unitNote } from '../lib/format';
 import { Button, Card, ErrorBox, Field, Loading, Page, Row } from '../components/ui';
 import { TransferModal } from '../components/PaymentModals';
 
@@ -125,7 +126,7 @@ export default function Checkout() {
 
         <Card>
           <Text style={{ fontWeight: '800', fontSize: 16, marginBottom: 8 }}>Summary</Text>
-          {lines.map((l) => <Row key={l.productId + '|' + (l.size || '')} label={`${l.qty} × ${l.p.name}${l.size ? ' (' + l.size + ')' : ''}`} value={fmt(l.p.priceUSD * l.qty)} />)}
+          {lines.map((l) => <Row key={l.productId + '|' + (l.size || '')} label={`${l.qty} × ${l.p.name}${l.p.unit ? ' (' + unitNote(l.p) + ')' : ''}${l.size ? ' (' + l.size + ')' : ''}`} value={fmt(l.p.priceUSD * l.qty)} />)}
           <View style={{ height: 1, backgroundColor: C.line, marginVertical: 6 }} />
           <Row label="Subtotal" value={fmt(subtotal)} />
           {discount ? <Row label={`Discount (${coupon.code})`} value={'−' + fmt(discount)} color={C.ok} /> : null}

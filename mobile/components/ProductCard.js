@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useApp } from '../context/AppContext';
 import { imageUrl } from '../lib/api';
 import { C, R, shadow } from '../lib/theme';
+import { unitNote } from '../lib/format';
 
 export default function ProductCard({ p, width }) {
   const router = useRouter();
@@ -35,9 +36,10 @@ export default function ProductCard({ p, width }) {
         {p.reviewCount ? (
           <Text style={{ color: C.gold, fontSize: 12, marginTop: 2 }}>★ <Text style={{ color: C.ink2 }}>{p.rating} ({p.reviewCount})</Text></Text>
         ) : <Text style={{ fontSize: 12, marginTop: 2, color: C.muted }}>No reviews yet</Text>}
+        {p.unit ? <Text style={{ alignSelf: 'flex-start', marginTop: 4, backgroundColor: C.brandL, color: C.brandD, fontSize: 11.5, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, overflow: 'hidden' }}>📦 {unitNote(p)}</Text> : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 6 }}>
           <View style={{ flexShrink: 1 }}>
-            <Text style={{ fontWeight: '800', color: C.brandD, fontSize: 15 }}>{fmt(p.priceUSD)}</Text>
+            <Text style={{ fontWeight: '800', color: C.brandD, fontSize: 15 }}>{fmt(p.priceUSD)}{p.unit ? <Text style={{ fontSize: 11, fontWeight: '600', color: C.muted }}> / {p.unit}</Text> : null}</Text>
             <Text style={{ fontSize: 11, color: C.muted }}>{fmt2(p.priceUSD)}</Text>
           </View>
           <Pressable

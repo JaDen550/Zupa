@@ -539,3 +539,7 @@ input,select,textarea{font-family:inherit;font-size:14.5px;color:var(--ink)}
 .av-pick:hover{border-color:var(--line)}
 .av-pick.on{border-color:var(--brand);background:var(--brand-xl)}
 .user-btn .av-bubble{margin:-4px 0 -4px -8px}
+
+.unit-tag{display:inline-block;margin:2px 0 4px;padding:3px 9px;border-radius:99px;background:var(--brand-xl);color:var(--brand-d);font-size:12px;font-weight:700}
+.unit-box{margin:10px 0;padding:10px 12px;border-radius:10px;background:var(--brand-xl);border:1px solid #fdba74;color:var(--ink-2);font-size:14px}
+small.per{font-size:13px;font-weight:600;color:var(--muted);margin-left:4px}

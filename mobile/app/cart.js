@@ -6,6 +6,7 @@ import { useApp } from '../context/AppContext';
 import { api, imageUrl } from '../lib/api';
 import { useLoad } from '../lib/hooks';
 import { C, R } from '../lib/theme';
+import { unitNote } from '../lib/format';
 import { Button, Card, Empty, ErrorBox, Loading, Page, Row, Stepper } from '../components/ui';
 
 export default function Cart() {
@@ -52,6 +53,7 @@ export default function Cart() {
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={2} style={{ fontWeight: '700', color: C.ink }}>{p.name}</Text>
+                  {p.unit ? <Text style={{ color: C.brandD, fontSize: 12.5, fontWeight: '600' }}>📦 {unitNote(p)}</Text> : null}
                   {size ? <Text style={{ color: C.muted, fontSize: 12.5 }}>Size: {size}</Text> : null}
                 </View>
                 <Ionicons name="trash-outline" size={22} color={C.red} onPress={() => removeFromCart(p.id, size)} style={{ marginLeft: 8 }} />
