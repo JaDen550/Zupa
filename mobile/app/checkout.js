@@ -51,7 +51,8 @@ export default function Checkout() {
   const zones = (settings.deliveryZones && settings.deliveryZones.length) ? settings.deliveryZones
     : [{ name: 'Freetown', feeUSD: settings.shippingFeeUSD, freeOverUSD: settings.freeShippingOverUSD }];
   const zone = zones.find((z) => z.name === zoneName) || zones[0];
-  const shipping = zone.freeOverUSD > 0 && subtotal - discount >= zone.freeOverUSD ? 0 : zone.feeUSD;
+  const freeShip = (settings.freeShippingOverUSD || 0) > 0 && subtotal - discount >= settings.freeShippingOverUSD;   // free everywhere: no area needed
+  const shipping = freeShip ? 0 : zone.feeUSD;
   const total = subtotal - discount + shipping;
   const set = (k) => (v) => setAddr((a) => ({ ...a, [k]: v }));
 
@@ -74,7 +75,7 @@ export default function Checkout() {
         method: 'POST',
         body: {
           items: lines.map((l) => ({ productId: l.productId, qty: l.qty, size: l.size || '' })),
-          address: { ...addr, zone: zone.name }, paymentMethod: method, coupon: coupon?.code || '', notes
+          address: { ...addr, zone: freeShip ? '' : zone.name }, paymentMethod: method, coupon: coupon?.code || '', notes
         }
       });
       setPlaced(true);
@@ -91,7 +92,11 @@ export default function Checkout() {
           <Text style={{ fontWeight: '800', fontSize: 16, marginBottom: 12 }}>Delivery details</Text>
           <Field label="Full name" value={addr.fullName} onChangeText={set('fullName')} autoCapitalize="words" />
           <Field label="Phone" value={addr.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
-          {zones.length > 1 ? (
+          {freeShip ? (
+            <View style={{ backgroundColor: C.okL, borderRadius: R.m, padding: 10, marginBottom: 12 }}>
+              <Text style={{ color: C.okD, fontWeight: '700' }}>🎉 Free delivery on this order — no area needed</Text>
+            </View>
+          ) : zones.length > 1 ? (
             <View style={{ marginBottom: 12 }}>
               <Text style={{ fontWeight: '700', color: C.ink2, marginBottom: 8 }}>Delivery area</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

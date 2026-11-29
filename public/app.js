@@ -179,7 +179,10 @@ const unitCount = (x, n) => unitOf(x) ? `${n} ${x.unit}${n === 1 || x.unit === '
 // Delivery areas (each with its own fee). Older servers only have one flat fee, so fall back to that.
 const zonesOf = () => (state.settings.deliveryZones && state.settings.deliveryZones.length) ? state.settings.deliveryZones
   : [{ name: 'Freetown', feeUSD: state.settings.shippingFeeUSD, freeOverUSD: state.settings.freeShippingOverUSD }];
-const shipFor = (zone, afterDiscountUSD) => (zone.freeOverUSD > 0 && afterDiscountUSD >= zone.freeOverUSD ? 0 : zone.feeUSD);
+// Free delivery is one store-wide rule: at or above the threshold the order ships free everywhere (no area needed).
+const freeOverUSD = () => state.settings.freeShippingOverUSD || 0;
+const isFreeShip = (afterDiscountUSD) => freeOverUSD() > 0 && afterDiscountUSD >= freeOverUSD();
+const shipFor = (zone, afterDiscountUSD) => (isFreeShip(afterDiscountUSD) ? 0 : zone.feeUSD);
 const hasSizes = (p) => !!(p && Array.isArray(p.sizes) && p.sizes.length);
 const lineKey = (i) => i.id + (i.size ? '|' + i.size : '');
 const sizeChips = (p, selected) => `<div class="sizes" role="group" aria-label="Choose a size">${p.sizes.map(z => `<button type="button" class="size-chip ${z === selected ? 'on' : ''}" data-size="${esc(z)}" title="${esc(sizeName(z))}" aria-label="${esc(sizeName(z))}">${esc(z)}</button>`).join('')}</div>`;
@@ -604,12 +607,16 @@ function renderCart(app) {
       <div class="panel summary">
         <h2>Order summary</h2>
         <div class="sum-row"><span>Subtotal</span><b>${money(subtotal)}</b></div>
-        ${zonesOf().length > 1
+        ${isFreeShip(subtotal)
+          ? `<div class="sum-row"><span>Delivery</span><b class="free">FREE</b></div>
+        <div class="sum-row" style="font-size:13px;color:var(--muted)"><span>&nbsp;</span><span>You unlocked free delivery 🎉</span></div>
+        <div class="sum-row total"><span>Estimated total</span><span>${money(subtotal)}</span></div>`
+        : zonesOf().length > 1
           ? `<div class="sum-row"><span>Delivery</span><span>Chosen at checkout</span></div>
-        <div class="sum-row" style="font-size:13px;color:var(--muted)"><span>&nbsp;</span><span>from ${money(Math.min(...zonesOf().map(z => z.feeUSD)))}</span></div>
+        <div class="sum-row" style="font-size:13px;color:var(--muted)"><span>&nbsp;</span><span>from ${money(Math.min(...zonesOf().map(z => z.feeUSD)))}${freeOverUSD() > 0 ? ` · free over ${money(freeOverUSD())}` : ''}</span></div>
         <div class="sum-row total"><span>Subtotal</span><span>${money(subtotal)}</span></div>`
           : `<div class="sum-row"><span>Delivery</span><span>${shipFor(zonesOf()[0], subtotal) === 0 ? '<b class="free">FREE</b>' : money(zonesOf()[0].feeUSD)}</span></div>
-        <div class="sum-row" style="font-size:13px;color:var(--muted)"><span>&nbsp;</span><span>${zonesOf()[0].freeOverUSD > 0 ? (shipFor(zonesOf()[0], subtotal) === 0 ? 'You unlocked free delivery 🎉' : `Free delivery over ${money(zonesOf()[0].freeOverUSD)}`) : ''}</span></div>
+        <div class="sum-row" style="font-size:13px;color:var(--muted)"><span>&nbsp;</span><span>${freeOverUSD() > 0 ? `Free delivery over ${money(freeOverUSD())}` : ''}</span></div>
         <div class="sum-row total"><span>Estimated total</span><span>${money(round2(subtotal + shipFor(zonesOf()[0], subtotal)))}</span></div>`}
         <a class="btn block lg" href="#/checkout" style="margin-top:14px">Proceed to checkout →</a>
         <p style="font-size:12.5px;color:var(--muted);text-align:center;margin-top:10px">Coupons applied at checkout</p>
@@ -662,8 +669,9 @@ async function renderCheckout(app) {
             <div class="field"><label>Full name *</label><input id="ckName" value="${esc(state.user.name)}" placeholder="Your name"></div>
             <div class="field"><label>Phone *</label><input id="ckPhone" value="${esc(state.user.phone || '')}" placeholder="+232 77 ..."></div>
           </div>
-          <div class="field"><label>Delivery area *</label>
-            <select id="ckZone">${zonesOf().map(z => `<option value="${esc(z.name)}" ${checkoutState.zone === z.name ? 'selected' : ''}>${esc(z.name)} · ${z.feeUSD ? money(z.feeUSD) : 'Free'}${z.freeOverUSD > 0 ? ' (free over ' + money(z.freeOverUSD) + ')' : ''}</option>`).join('')}</select></div>
+          <div class="field" id="zoneField"><label>Delivery area *</label>
+            <select id="ckZone">${zonesOf().map(z => `<option value="${esc(z.name)}" ${checkoutState.zone === z.name ? 'selected' : ''}>${esc(z.name)} · ${z.feeUSD ? money(z.feeUSD) : 'Free'}</option>`).join('')}</select></div>
+          <div class="hint" id="zoneFree" style="display:none;margin:-6px 0 12px;color:var(--ok);font-weight:600">🎉 Free delivery on this order — no delivery area needed.</div>
           <div class="field"><label>Street address *</label><input id="ckLine1" placeholder="House number, street"></div>
           <div class="form-row">
             <div class="field"><label>City / Town *</label><input id="ckCity" value="${esc(state.user.city || 'Freetown')}" placeholder="Freetown"></div>
@@ -730,6 +738,10 @@ async function renderCheckout(app) {
       <div class="sum-row total"><span>Total</span><span>${money(c.total)}</span></div>
       `;
     $('#placeAmt', app).textContent = money(c.total);
+    // the area picker only appears while delivery still costs something
+    const free = isFreeShip(c.sub - c.disc);
+    $('#zoneField', app).style.display = free ? 'none' : '';
+    $('#zoneFree', app).style.display = free ? '' : 'none';
   }
   function selectMethod(m) {
     checkoutState.method = m;
@@ -760,7 +772,7 @@ async function renderCheckout(app) {
     const address = {
       fullName: $('#ckName', app).value.trim(), phone: $('#ckPhone', app).value.trim(),
       line1: $('#ckLine1', app).value.trim(), city: $('#ckCity', app).value.trim(),
-      region: $('#ckRegion', app).value, zone: $('#ckZone', app).value
+      region: $('#ckRegion', app).value, zone: isFreeShip(calc().sub - calc().disc) ? '' : $('#ckZone', app).value
     };
     if (!address.fullName || !address.phone || !address.line1 || !address.city) {
       toast('Please fill in all required delivery fields.', 'err'); return;
@@ -2009,8 +2021,10 @@ function adminSettings(c) {
           <div class="field"><label>Exchange rate (Le per $1)</label><input id="stRate" type="number" step="0.01" min="0.01" value="${s.exchangeRate}">
             <div class="hint">Not shown to customers while the store is Leones only. Kept so the dollar view can return later.</div></div>
         </div>
+        <div class="field"><label>Free delivery for orders over (Le)</label><input id="stFree" type="number" min="0" step="0.01" value="${esc(String(s.freeShippingOverSLE ?? 3500))}">
+          <div class="hint">At or above this amount delivery is free everywhere and the delivery-area picker is hidden at checkout. Below it, customers choose an area and pay its fee. Enter 0 to turn free delivery off.</div></div>
         <div class="field"><label>Delivery areas and fees</label>
-          <div class="hint" style="margin:0 0 8px">Customers pick their area at checkout and pay that area's fee. The first row is the default. Leave "Free over" empty if delivery to that area is never free.</div>
+          <div class="hint" style="margin:0 0 8px">Customers pick their area at checkout and pay that area's fee. The first row is the default.</div>
           <div id="zoneRows"></div>
           <button type="button" class="btn ghost sm" id="zoneAdd" style="margin-top:8px">＋ Add delivery area</button>
         </div>
@@ -2034,18 +2048,17 @@ function adminSettings(c) {
     <div class="panel" style="margin-top:18px" id="payDetailsPanel"></div>`;
   drawPayDetails($('#payDetailsPanel', c));
   let zones = (s.deliveryZones && s.deliveryZones.length ? s.deliveryZones : [{ name: 'Freetown', feeSLE: s.shippingFeeSLE, freeOverSLE: s.freeShippingOverSLE }])
-    .map(z => ({ name: z.name, feeSLE: z.feeSLE, freeOverSLE: z.freeOverSLE || '' }));
-  const readZones = () => $$('.zone-row', c).map(r => ({ name: $('[data-zn]', r).value, feeSLE: $('[data-zf]', r).value, freeOverSLE: $('[data-zo]', r).value }));
+    .map(z => ({ name: z.name, feeSLE: z.feeSLE, }));
+  const readZones = () => $$('.zone-row', c).map(r => ({ name: $('[data-zn]', r).value, feeSLE: $('[data-zf]', r).value }));
   const drawZones = () => {
-    $('#zoneRows', c).innerHTML = `<div class="zone-head"><span>Area</span><span>Fee (Le)</span><span>Free over (Le)</span><span></span></div>` + zones.map((z, i) => `
+    $('#zoneRows', c).innerHTML = `<div class="zone-head"><span>Area</span><span>Fee (Le)</span><span></span></div>` + zones.map((z, i) => `
       <div class="zone-row"><input data-zn value="${esc(z.name)}" placeholder="e.g. Freetown" maxlength="40" aria-label="Area name">
         <input data-zf type="number" min="0" step="0.01" value="${esc(String(z.feeSLE))}" aria-label="Delivery fee in Le">
-        <input data-zo type="number" min="0" step="0.01" value="${esc(String(z.freeOverSLE))}" placeholder="never" aria-label="Free delivery over, in Le">
         ${zones.length > 1 ? `<button type="button" class="trash-btn" data-zdel="${i}" title="Remove area" aria-label="Remove area">🗑</button>` : '<span></span>'}</div>`).join('');
     $$('[data-zdel]', c).forEach(b => b.addEventListener('click', () => { zones = readZones(); zones.splice(+b.dataset.zdel, 1); drawZones(); }));
   };
   drawZones();
-  $('#zoneAdd', c).addEventListener('click', () => { zones = readZones(); if (zones.length >= 12) { toast('Maximum 12 areas.', 'warn'); return; } zones.push({ name: '', feeSLE: '', freeOverSLE: '' }); drawZones(); });
+  $('#zoneAdd', c).addEventListener('click', () => { zones = readZones(); if (zones.length >= 12) { toast('Maximum 12 areas.', 'warn'); return; } zones.push({ name: '', feeSLE: '' }); drawZones(); });
   $('#stSave', c).addEventListener('click', async () => {
     const btn = $('#stSave', c); btn.disabled = true; btn.textContent = 'Saving…';
     zones = readZones();
@@ -2053,8 +2066,8 @@ function adminSettings(c) {
       const updated = await api('/api/admin/settings', {
         method: 'PUT',
         body: {
-          storeName: $('#stName', c).value, exchangeRate: $('#stRate', c).value,
-          deliveryZones: zones.map(z => ({ name: z.name, feeSLE: z.feeSLE, freeOverSLE: z.freeOverSLE })),
+          storeName: $('#stName', c).value, exchangeRate: $('#stRate', c).value, freeShippingOverSLE: $('#stFree', c).value,
+          deliveryZones: zones.map(z => ({ name: z.name, feeSLE: z.feeSLE })),
           categories: $('#stCats', c).value.split(',').map(x => x.trim()).filter(Boolean)
         }
       });

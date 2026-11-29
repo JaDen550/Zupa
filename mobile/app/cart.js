@@ -32,8 +32,10 @@ export default function Cart() {
     : [{ name: 'Freetown', feeUSD: settings.shippingFeeUSD, freeOverUSD: settings.freeShippingOverUSD }];
   const multi = zones.length > 1;           // with several delivery areas the fee is chosen at checkout
   const z0 = zones[0];
-  const shipping = multi || !(z0.freeOverUSD > 0 && subtotal >= z0.freeOverUSD) ? (multi ? 0 : z0.feeUSD) : 0;
-  const missing = multi || !(z0.freeOverUSD > 0) ? 0 : z0.freeOverUSD - subtotal;
+  const freeOver = settings.freeShippingOverUSD || 0;   // one store-wide free-delivery amount
+  const unlocked = freeOver > 0 && subtotal >= freeOver;
+  const shipping = unlocked || multi ? 0 : z0.feeUSD;
+  const missing = freeOver > 0 && !unlocked ? freeOver - subtotal : 0;
 
   return (
     <Page>
@@ -42,7 +44,7 @@ export default function Cart() {
           <View style={{ backgroundColor: C.goldL, borderRadius: R.m, padding: 12 }}>
             <Text style={{ color: C.amber, fontWeight: '700' }}>🚚 Add {fmt(missing)} more for free delivery!</Text>
           </View>
-        ) : !multi && z0.freeOverUSD > 0 ? (
+        ) : unlocked ? (
           <View style={{ backgroundColor: C.okL, borderRadius: R.m, padding: 12 }}>
             <Text style={{ color: C.okD, fontWeight: '700' }}>🎉 You've unlocked free delivery</Text>
           </View>
