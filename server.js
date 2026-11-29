@@ -114,6 +114,11 @@ const _r0 = db.settings.exchangeRate;
 db.products.forEach((p) => { if (p.priceSLE == null) p.priceSLE = round2(p.priceUSD * _r0); });
 if (db.settings.shippingFeeSLE == null) db.settings.shippingFeeSLE = round2(db.settings.shippingFeeUSD * _r0);
 if (db.settings.freeShippingOverSLE == null) db.settings.freeShippingOverSLE = round2(db.settings.freeShippingOverUSD * _r0);
+// Delivery areas: each has its own fee, and optionally its own "free delivery over" amount (0 = never free).
+// The first area is the default and keeps the old single shipping fee, so nothing changes until the owner adds areas.
+if (!Array.isArray(db.settings.deliveryZones) || !db.settings.deliveryZones.length) {
+  db.settings.deliveryZones = [{ name: 'Freetown', feeSLE: db.settings.shippingFeeSLE, freeOverSLE: db.settings.freeShippingOverSLE }];
+}
 if (!Array.isArray(db.settings.rateHistory)) db.settings.rateHistory = [{ at: new Date().toISOString(), rate: _r0, by: 'system' }];
 db.orders.forEach((o) => { if (!o.exchangeRate) o.exchangeRate = _r0; });
 db.payments.forEach((x) => { if (!x.exchangeRate) { const o = db.orders.find((q) => q.id === x.orderId); x.exchangeRate = (o && o.exchangeRate) || _r0; } });
@@ -122,8 +127,33 @@ function applyRate() {
   db.products.forEach((p) => { p.priceUSD = roundUSD(p.priceSLE / r); });
   db.settings.shippingFeeUSD = roundUSD(db.settings.shippingFeeSLE / r);
   db.settings.freeShippingOverUSD = roundUSD(db.settings.freeShippingOverSLE / r);
+  db.settings.deliveryZones.forEach((z) => { z.feeUSD = roundUSD(z.feeSLE / r); z.freeOverUSD = z.freeOverSLE > 0 ? roundUSD(z.freeOverSLE / r) : 0; });
 }
 applyRate();
+// One-time cleanup of orders placed before dollar amounts were kept exact: snap every unit price, the shipping fee and the
+// discount to whole cents of Leones, and rebuild the totals from them (so Le 200 x 3 reads Le 600.00, not Le 599.88).
+if (!db.leSnapDone) {
+  try {
+    for (const o of db.orders) {
+      const r = o.exchangeRate; if (!(r > 0) || !Array.isArray(o.items) || o.leSnapped) continue;
+      const oldSub = o.subtotalUSD, oldTotal = o.totalUSD;
+      o.items.forEach((it) => { if (it.priceUSD >= 0) it.priceUSD = roundUSD(round2(it.priceUSD * r) / r); });
+      const sub = roundUSD(o.items.reduce((s, it) => s + it.priceUSD * it.qty, 0));
+      const pct = o.discountUSD > 0 && oldSub > 0 ? (o.discountUSD / oldSub) * 100 : 0;
+      const cp = o.coupon && db.coupons.find((c) => c.code === o.coupon);
+      const disc = o.discountUSD > 0 ? roundUSD(round2(sub * r * (cp ? cp.percent : pct) / 100) / r) : 0;
+      // the old shipping fee was rounded to cents of a dollar (up to 0.12 Le off): snap it to a fee we know, else to the nearest whole Le
+      const rawShip = (o.shippingUSD || 0) * r;
+      const knownFee = db.settings.deliveryZones.map((z) => z.feeSLE).find((f) => Math.abs(f - rawShip) <= 0.13);
+      const shipLe = knownFee != null ? knownFee : Math.abs(rawShip - Math.round(rawShip)) <= 0.13 ? Math.round(rawShip) : round2(rawShip);
+      const ship = roundUSD(shipLe / r);
+      o.subtotalUSD = sub; o.discountUSD = disc; o.shippingUSD = ship; o.totalUSD = roundUSD(sub - disc + ship);
+      o.leSnapped = true;
+      db.payments.forEach((p) => { if (p.orderId === o.id && Math.abs(p.amountUSD - oldTotal) * r < 0.25) p.amountUSD = o.totalUSD; });
+    }
+  } catch (e) { console.error('[ZUPA] order cleanup skipped:', e.message); }
+  db.leSnapDone = true;
+}
 // Where customers send money. Filled in by the store owner under Admin -> Settings (never kept in the code).
 if (!db.settings.paymentDetails || typeof db.settings.paymentDetails !== 'object') {
   db.settings.paymentDetails = { bank: { bankName: '', accountName: '', accountNumber: '', branch: '' }, momo: [] };
@@ -581,7 +611,10 @@ app.post('/api/orders', auth, (req, res) => {
     discountUSD = roundUSD((subtotalUSD * couponObj.percent) / 100);
   }
   const s = db.settings;
-  const shippingUSD = subtotalUSD - discountUSD >= s.freeShippingOverUSD ? 0 : s.shippingFeeUSD;
+  const zoneName = String((address && address.zone) || '').trim();
+  const zone = s.deliveryZones.find((z) => z.name === zoneName) || (s.deliveryZones.length === 1 ? s.deliveryZones[0] : null);
+  if (!zone) return res.status(400).json({ error: 'Please choose your delivery area.' });
+  const shippingUSD = zone.freeOverUSD > 0 && subtotalUSD - discountUSD >= zone.freeOverUSD ? 0 : zone.feeUSD;
   const totalUSD = roundUSD(subtotalUSD - discountUSD + shippingUSD);
 
   // decrement stock
@@ -596,7 +629,7 @@ app.post('/api/orders', auth, (req, res) => {
     id: orderId, userId: req.user.id, items: lineItems,
     subtotalUSD, discountUSD, shippingUSD, totalUSD,
     currency: s.exchangeRate ? 'USD' : 'USD', exchangeRate: s.exchangeRate,
-    address: { fullName: address.fullName, phone: address.phone, line1: address.line1, city: address.city, region: address.region || '' },
+    address: { fullName: address.fullName, phone: address.phone, line1: address.line1, city: address.city, region: address.region || '', zone: zone.name },
     paymentMethod: method, paymentStatus: 'unpaid', status: 'awaiting_payment',
     coupon: couponObj ? couponObj.code : null, notes: String(notes || '').slice(0, 500),
     createdAt: nowIso, updatedAt: nowIso
@@ -1094,8 +1127,23 @@ app.put('/api/admin/settings', (req, res) => {
       s.exchangeRate = r;
     }
   }
-  if (b.shippingFeeSLE != null) s.shippingFeeSLE = Math.max(0, round2(parseFloat(b.shippingFeeSLE) || 0));
-  if (b.freeShippingOverSLE != null) s.freeShippingOverSLE = Math.max(0, round2(parseFloat(b.freeShippingOverSLE) || 0));
+  if (Array.isArray(b.deliveryZones)) {
+    const zones = [], seen = new Set();
+    for (const z of b.deliveryZones.slice(0, 12)) {
+      const name = clean(z && z.name, 40);
+      if (!name) continue;
+      if (seen.has(name.toLowerCase())) return res.status(400).json({ error: `Delivery area “${name}” is listed twice.` });
+      seen.add(name.toLowerCase());
+      const fee = parseFloat(z.feeSLE), free = z.freeOverSLE === '' || z.freeOverSLE == null ? 0 : parseFloat(z.freeOverSLE);
+      if (!(fee >= 0) || fee > 10000000) return res.status(400).json({ error: `Enter a valid delivery fee for “${name}”.` });
+      if (!(free >= 0) || free > 100000000) return res.status(400).json({ error: `Enter a valid free-delivery amount for “${name}” (or leave it empty).` });
+      zones.push({ name, feeSLE: round2(fee), freeOverSLE: round2(free) });
+    }
+    if (!zones.length) return res.status(400).json({ error: 'Add at least one delivery area.' });
+    s.deliveryZones = zones;
+    s.shippingFeeSLE = zones[0].feeSLE; s.freeShippingOverSLE = zones[0].freeOverSLE; // the first area stays the default
+    logAudit(req, 'delivery.update', zones.map((z) => `${z.name}: Le ${z.feeSLE}`).join('; '));
+  }
   applyRate(); // re-derive every USD figure from the Le prices
   if (Array.isArray(b.categories) && b.categories.length) s.categories = b.categories.map((c) => String(c).slice(0, 40)).slice(0, 12);
   save();

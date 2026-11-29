@@ -55,7 +55,7 @@ const store = {
   set wishlist(v) { localStorage.setItem('lm_wishlist', JSON.stringify(v)); updateBadges(); }
 };
 const state = { user: null, settings: { storeName: 'ZUPA', exchangeRate: 23.5, shippingFeeUSD: 7.5, freeShippingOverUSD: 75, categories: [] }, products: [] };
-let checkoutState = { method: 'bank', coupon: null };
+let checkoutState = { method: 'bank', coupon: null, zone: '' };
 
 async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(path, {   // callers already pass full '/api/...' paths
@@ -175,6 +175,10 @@ const unitOf = (x) => (x && x.unit) || '';
 // "Bundle of 100" / "1 bundle = 100 pieces" for products sold in bundles, packs, cartons...
 const unitNote = (x) => unitOf(x) ? `${cap1(x.unit)} of ${x.unitQty || 1}` : '';
 const unitCount = (x, n) => unitOf(x) ? `${n} ${x.unit}${n === 1 || x.unit === 'dozen' ? '' : 's'}` : String(n);
+// Delivery areas (each with its own fee). Older servers only have one flat fee, so fall back to that.
+const zonesOf = () => (state.settings.deliveryZones && state.settings.deliveryZones.length) ? state.settings.deliveryZones
+  : [{ name: 'Freetown', feeUSD: state.settings.shippingFeeUSD, freeOverUSD: state.settings.freeShippingOverUSD }];
+const shipFor = (zone, afterDiscountUSD) => (zone.freeOverUSD > 0 && afterDiscountUSD >= zone.freeOverUSD ? 0 : zone.feeUSD);
 const hasSizes = (p) => !!(p && Array.isArray(p.sizes) && p.sizes.length);
 const lineKey = (i) => i.id + (i.size ? '|' + i.size : '');
 const sizeChips = (p, selected) => `<div class="sizes" role="group" aria-label="Choose a size">${p.sizes.map(z => `<button type="button" class="size-chip ${z === selected ? 'on' : ''}" data-size="${esc(z)}" title="${esc(sizeName(z))}" aria-label="${esc(sizeName(z))}">${esc(z)}</button>`).join('')}</div>`;
@@ -295,7 +299,7 @@ async function renderHome(app) {
   <div class="container">
     <div class="why-strip">
       <div class="why-card"><div class="ico">🔒</div><b>Secure payments</b><span>Mobile money &amp; bank transfer, verified by our team.</span></div>
-      <div class="why-card"><div class="ico">🚚</div><b>Fast delivery</b><span>Free delivery in Freetown on orders over ${money(state.settings.freeShippingOverUSD)}.</span></div>
+      <div class="why-card"><div class="ico">🚚</div><b>Fast delivery</b><span>${state.settings.freeShippingOverUSD > 0 ? `Free delivery in ${esc(zonesOf()[0].name)} on orders over ${money(state.settings.freeShippingOverUSD)}.` : 'Delivery across Sierra Leone.'}</span></div>
       <div class="why-card"><div class="ico">💱</div><b>Prices in Leones</b><span>Every price is in Le, so there is nothing to convert.</span></div>
       <div class="why-card"><div class="ico">🤝</div><b>Local support</b><span>Real people in Freetown, ready to help with your order.</span></div>
     </div>
@@ -423,7 +427,7 @@ async function renderProduct(app, id) {
         <div class="pd-rate">${stars(p.rating)} <b>${p.rating ? p.rating.toFixed(1) : 'No rating'}</b> · ${p.reviewCount} review${p.reviewCount === 1 ? '' : 's'}</div>
         <div class="pd-price">${money(p.priceUSD)}${unitOf(p) ? ` <small class="per">per ${esc(p.unit)}</small>` : ''}</div>
         ${unitOf(p) ? `<div class="unit-box">📦 <b>Sold per ${esc(p.unit)}</b> · 1 ${esc(p.unit)} = ${p.unitQty || 1} pieces. You are buying the whole ${esc(p.unit)}, not single pieces.</div>` : ''}
-        <div style="font-size:13px;color:var(--muted)">Incl. all taxes · ${money(state.settings.freeShippingOverUSD)}+ order = free delivery</div>
+        <div style="font-size:13px;color:var(--muted)">Incl. all taxes${state.settings.freeShippingOverUSD > 0 ? ` · ${money(state.settings.freeShippingOverUSD)}+ order = free delivery in ${esc(zonesOf()[0].name)}` : ''}</div>
         <p class="pd-desc">${esc(p.description)}</p>
         <div class="pd-meta">
           <span>Availability: <b>${out ? '<span style="color:var(--red)">Out of stock</span>' : p.stock <= 5 ? `<span style="color:var(--amber)">Only ${unitCount(p, p.stock)} left</span>` : `<span style="color:var(--ok-d)">In stock (${unitCount(p, p.stock)})</span>`}</b></span>
@@ -599,9 +603,13 @@ function renderCart(app) {
       <div class="panel summary">
         <h2>Order summary</h2>
         <div class="sum-row"><span>Subtotal</span><b>${money(subtotal)}</b></div>
-        <div class="sum-row"><span>Delivery</span><span>${subtotal >= state.settings.freeShippingOverUSD ? '<b class="free">FREE</b>' : money(state.settings.shippingFeeUSD)}</span></div>
-        <div class="sum-row" style="font-size:13px;color:var(--muted)"><span>&nbsp;</span><span>${subtotal >= state.settings.freeShippingOverUSD ? 'You unlocked free delivery 🎉' : `Free delivery over ${money(state.settings.freeShippingOverUSD)}`}</span></div>
-        <div class="sum-row total"><span>Estimated total</span><span>${money(round2(subtotal + (subtotal >= state.settings.freeShippingOverUSD ? 0 : state.settings.shippingFeeUSD)))}</span></div>
+        ${zonesOf().length > 1
+          ? `<div class="sum-row"><span>Delivery</span><span>Chosen at checkout</span></div>
+        <div class="sum-row" style="font-size:13px;color:var(--muted)"><span>&nbsp;</span><span>from ${money(Math.min(...zonesOf().map(z => z.feeUSD)))}</span></div>
+        <div class="sum-row total"><span>Subtotal</span><span>${money(subtotal)}</span></div>`
+          : `<div class="sum-row"><span>Delivery</span><span>${shipFor(zonesOf()[0], subtotal) === 0 ? '<b class="free">FREE</b>' : money(zonesOf()[0].feeUSD)}</span></div>
+        <div class="sum-row" style="font-size:13px;color:var(--muted)"><span>&nbsp;</span><span>${zonesOf()[0].freeOverUSD > 0 ? (shipFor(zonesOf()[0], subtotal) === 0 ? 'You unlocked free delivery 🎉' : `Free delivery over ${money(zonesOf()[0].freeOverUSD)}`) : ''}</span></div>
+        <div class="sum-row total"><span>Estimated total</span><span>${money(round2(subtotal + shipFor(zonesOf()[0], subtotal)))}</span></div>`}
         <a class="btn block lg" href="#/checkout" style="margin-top:14px">Proceed to checkout →</a>
         <p style="font-size:12.5px;color:var(--muted);text-align:center;margin-top:10px">Coupons applied at checkout</p>
       </div>
@@ -638,7 +646,7 @@ async function renderCheckout(app) {
   const momoOpts = (pd.momo || []).filter(m => m.number);
   const bankOk = !!(pd.bank && pd.bank.bankName && pd.bank.accountName && pd.bank.accountNumber);
   const AVAIL = [...(momoOpts.length ? ['momo'] : []), ...(bankOk ? ['bank'] : []), 'cod'];
-  checkoutState = { method: AVAIL.includes(checkoutState.method) ? checkoutState.method : AVAIL[0], coupon: checkoutState.coupon };
+  checkoutState = { method: AVAIL.includes(checkoutState.method) ? checkoutState.method : AVAIL[0], coupon: checkoutState.coupon, zone: zonesOf().some(z => z.name === checkoutState.zone) ? checkoutState.zone : zonesOf()[0].name };
 
   app.innerHTML = `
   <div class="container page">
@@ -653,6 +661,8 @@ async function renderCheckout(app) {
             <div class="field"><label>Full name *</label><input id="ckName" value="${esc(state.user.name)}" placeholder="Your name"></div>
             <div class="field"><label>Phone *</label><input id="ckPhone" value="${esc(state.user.phone || '')}" placeholder="+232 77 ..."></div>
           </div>
+          <div class="field"><label>Delivery area *</label>
+            <select id="ckZone">${zonesOf().map(z => `<option value="${esc(z.name)}" ${checkoutState.zone === z.name ? 'selected' : ''}>${esc(z.name)} · ${z.feeUSD ? money(z.feeUSD) : 'Free'}${z.freeOverUSD > 0 ? ' (free over ' + money(z.freeOverUSD) + ')' : ''}</option>`).join('')}</select></div>
           <div class="field"><label>Street address *</label><input id="ckLine1" placeholder="House number, street"></div>
           <div class="form-row">
             <div class="field"><label>City / Town *</label><input id="ckCity" value="${esc(state.user.city || 'Freetown')}" placeholder="Freetown"></div>
@@ -705,7 +715,8 @@ async function renderCheckout(app) {
   function calc() {
     const sub = round2(rows.reduce((s, r) => s + r.p.priceUSD * r.qty, 0));
     const disc = checkoutState.coupon ? round2(sub * checkoutState.coupon.percent / 100) : 0;
-    const ship = sub - disc >= state.settings.freeShippingOverUSD ? 0 : state.settings.shippingFeeUSD;
+    const zone = zonesOf().find(z => z.name === checkoutState.zone) || zonesOf()[0];
+    const ship = shipFor(zone, sub - disc);
     return { sub, disc, ship, total: round2(sub - disc + ship) };
   }
   function refreshSummary() {
@@ -740,11 +751,12 @@ async function renderCheckout(app) {
     } finally { btn.disabled = false; btn.textContent = 'Apply'; }
   });
 
+  $('#ckZone', app).addEventListener('change', (e) => { checkoutState.zone = e.target.value; refreshSummary(); });
   $('#placeBtn', app).addEventListener('click', async () => {
     const address = {
       fullName: $('#ckName', app).value.trim(), phone: $('#ckPhone', app).value.trim(),
       line1: $('#ckLine1', app).value.trim(), city: $('#ckCity', app).value.trim(),
-      region: $('#ckRegion', app).value
+      region: $('#ckRegion', app).value, zone: $('#ckZone', app).value
     };
     if (!address.fullName || !address.phone || !address.line1 || !address.city) {
       toast('Please fill in all required delivery fields.', 'err'); return;
@@ -1970,9 +1982,12 @@ function adminSettings(c) {
         <div class="form-row">
           <div class="field"><label>Exchange rate (Le per $1)</label><input id="stRate" type="number" step="0.01" min="0.01" value="${s.exchangeRate}">
             <div class="hint">Not shown to customers while the store is Leones only. Kept so the dollar view can return later.</div></div>
-          <div class="field"><label>Shipping fee (Le)</label><input id="stShip" type="number" step="0.01" min="0" value="${s.shippingFeeSLE}"></div>
         </div>
-        <div class="field"><label>Free shipping over (Le)</label><input id="stFree" type="number" step="0.01" min="0" value="${s.freeShippingOverSLE}"></div>
+        <div class="field"><label>Delivery areas and fees</label>
+          <div class="hint" style="margin:0 0 8px">Customers pick their area at checkout and pay that area's fee. The first row is the default. Leave "Free over" empty if delivery to that area is never free.</div>
+          <div id="zoneRows"></div>
+          <button type="button" class="btn ghost sm" id="zoneAdd" style="margin-top:8px">＋ Add delivery area</button>
+        </div>
         <div class="field"><label>Categories (comma separated)</label><input id="stCats" value="${esc(s.categories.join(', '))}"></div>
         <button class="btn" id="stSave">Save settings</button>
         <div id="stMsg"></div>
@@ -1980,8 +1995,6 @@ function adminSettings(c) {
       <div class="panel">
         <h3>Currency preview</h3>
         <div class="kv"><span>Exchange rate</span><b>$1 = Le ${s.exchangeRate}</b></div>
-        <div class="kv"><span>$10.00 shows as</span><b>Le ${(10 * s.exchangeRate).toLocaleString('en-US', { minimumFractionDigits: 2 })}</b></div>
-        <div class="kv"><span>Le 235.00 shows as</span><b>$${(235 / s.exchangeRate).toFixed(2)}</b></div>
         <div class="kv"><span>Customer view</span><b>Leones (Le) only</b></div>
         <p style="font-size:13.5px;color:var(--muted);margin-top:10px">All prices are shown in Leones (Le). The dollar view is switched off for now.</p>
         <div class="divider" style="border-top:1px solid var(--line);margin:16px 0"></div>
@@ -1994,14 +2007,28 @@ function adminSettings(c) {
     </div>
     <div class="panel" style="margin-top:18px" id="payDetailsPanel"></div>`;
   drawPayDetails($('#payDetailsPanel', c));
+  let zones = (s.deliveryZones && s.deliveryZones.length ? s.deliveryZones : [{ name: 'Freetown', feeSLE: s.shippingFeeSLE, freeOverSLE: s.freeShippingOverSLE }])
+    .map(z => ({ name: z.name, feeSLE: z.feeSLE, freeOverSLE: z.freeOverSLE || '' }));
+  const readZones = () => $$('.zone-row', c).map(r => ({ name: $('[data-zn]', r).value, feeSLE: $('[data-zf]', r).value, freeOverSLE: $('[data-zo]', r).value }));
+  const drawZones = () => {
+    $('#zoneRows', c).innerHTML = `<div class="zone-head"><span>Area</span><span>Fee (Le)</span><span>Free over (Le)</span><span></span></div>` + zones.map((z, i) => `
+      <div class="zone-row"><input data-zn value="${esc(z.name)}" placeholder="e.g. Freetown" maxlength="40" aria-label="Area name">
+        <input data-zf type="number" min="0" step="0.01" value="${esc(String(z.feeSLE))}" aria-label="Delivery fee in Le">
+        <input data-zo type="number" min="0" step="0.01" value="${esc(String(z.freeOverSLE))}" placeholder="never" aria-label="Free delivery over, in Le">
+        ${zones.length > 1 ? `<button type="button" class="trash-btn" data-zdel="${i}" title="Remove area" aria-label="Remove area">🗑</button>` : '<span></span>'}</div>`).join('');
+    $$('[data-zdel]', c).forEach(b => b.addEventListener('click', () => { zones = readZones(); zones.splice(+b.dataset.zdel, 1); drawZones(); }));
+  };
+  drawZones();
+  $('#zoneAdd', c).addEventListener('click', () => { zones = readZones(); if (zones.length >= 12) { toast('Maximum 12 areas.', 'warn'); return; } zones.push({ name: '', feeSLE: '', freeOverSLE: '' }); drawZones(); });
   $('#stSave', c).addEventListener('click', async () => {
     const btn = $('#stSave', c); btn.disabled = true; btn.textContent = 'Saving…';
+    zones = readZones();
     try {
       const updated = await api('/api/admin/settings', {
         method: 'PUT',
         body: {
           storeName: $('#stName', c).value, exchangeRate: $('#stRate', c).value,
-          shippingFeeSLE: $('#stShip', c).value, freeShippingOverSLE: $('#stFree', c).value,
+          deliveryZones: zones.map(z => ({ name: z.name, feeSLE: z.feeSLE, freeOverSLE: z.freeOverSLE })),
           categories: $('#stCats', c).value.split(',').map(x => x.trim()).filter(Boolean)
         }
       });

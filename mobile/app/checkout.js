@@ -26,6 +26,7 @@ export default function Checkout() {
   const [placing, setPlacing] = useState(false);
   const [err, setErr] = useState('');
   const [pending, setPending] = useState(null); // {order, payment} while a payment sheet is open
+  const [zoneName, setZoneName] = useState('');
   const [placed, setPlaced] = useState(false); // stops the empty-cart redirect after a successful order
 
   const pd = settings.paymentDetails || { bank: {}, momo: [] };
@@ -47,7 +48,10 @@ export default function Checkout() {
   const lines = cart.map((i) => ({ ...i, p: byId[i.productId] })).filter((l) => l.p);
   const subtotal = lines.reduce((s, l) => s + l.p.priceUSD * l.qty, 0);
   const discount = coupon ? Math.round(subtotal * coupon.percent) / 100 : 0;
-  const shipping = subtotal - discount >= settings.freeShippingOverUSD ? 0 : settings.shippingFeeUSD;
+  const zones = (settings.deliveryZones && settings.deliveryZones.length) ? settings.deliveryZones
+    : [{ name: 'Freetown', feeUSD: settings.shippingFeeUSD, freeOverUSD: settings.freeShippingOverUSD }];
+  const zone = zones.find((z) => z.name === zoneName) || zones[0];
+  const shipping = zone.freeOverUSD > 0 && subtotal - discount >= zone.freeOverUSD ? 0 : zone.feeUSD;
   const total = subtotal - discount + shipping;
   const set = (k) => (v) => setAddr((a) => ({ ...a, [k]: v }));
 
@@ -70,7 +74,7 @@ export default function Checkout() {
         method: 'POST',
         body: {
           items: lines.map((l) => ({ productId: l.productId, qty: l.qty, size: l.size || '' })),
-          address: addr, paymentMethod: method, coupon: coupon?.code || '', notes
+          address: { ...addr, zone: zone.name }, paymentMethod: method, coupon: coupon?.code || '', notes
         }
       });
       setPlaced(true);
@@ -87,6 +91,20 @@ export default function Checkout() {
           <Text style={{ fontWeight: '800', fontSize: 16, marginBottom: 12 }}>Delivery details</Text>
           <Field label="Full name" value={addr.fullName} onChangeText={set('fullName')} autoCapitalize="words" />
           <Field label="Phone" value={addr.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
+          {zones.length > 1 ? (
+            <View style={{ marginBottom: 12 }}>
+              <Text style={{ fontWeight: '700', color: C.ink2, marginBottom: 8 }}>Delivery area</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {zones.map((z) => (
+                  <Pressable key={z.name} onPress={() => setZoneName(z.name)}
+                    style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1.5, borderColor: zone.name === z.name ? C.brand : C.line, backgroundColor: zone.name === z.name ? C.brandL : '#fff' }}>
+                    <Text style={{ fontWeight: '800', color: zone.name === z.name ? C.brandD : C.ink }}>{z.name}</Text>
+                    <Text style={{ fontSize: 12, color: C.muted }}>{z.feeUSD ? fmt(z.feeUSD) : 'Free'}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
           <Field label="Address" value={addr.line1} onChangeText={set('line1')} autoCapitalize="sentences" placeholder="Street, area, landmark" />
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <Field label="City" value={addr.city} onChangeText={set('city')} autoCapitalize="words" style={{ flex: 1 }} />
