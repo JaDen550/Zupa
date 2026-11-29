@@ -656,6 +656,36 @@ app.post('/api/orders/:id/cancel', auth, (req, res) => {
   res.status(403).json({ error: 'Orders cannot be cancelled once they are placed. Please contact the store if you need help.' });
 });
 
+// A customer who has not paid yet may switch the payment method of their order (e.g. bank -> mobile money).
+app.post('/api/orders/:id/payment-method', auth, (req, res) => {
+  const order = db.orders.find((x) => x.id === req.params.id);
+  if (!order || order.userId !== req.user.id) return res.status(404).json({ error: 'Order not found.' });
+  const method = ['momo', 'bank', 'cod'].includes((req.body || {}).method) ? req.body.method : null;
+  if (!method) return res.status(400).json({ error: 'Please choose a payment method.' });
+  if (order.status !== 'awaiting_payment' || order.paymentStatus !== 'unpaid') return res.status(400).json({ error: 'The payment method can no longer be changed for this order.' });
+  if (method === order.paymentMethod) return res.status(400).json({ error: 'This order already uses that payment method.' });
+  if (method === 'bank' && !bankReady()) return res.status(400).json({ error: 'Bank transfer is not available right now.' });
+  if (method === 'momo' && !momoReady().length) return res.status(400).json({ error: 'Mobile money is not available right now.' });
+  const mine = db.payments.filter((p) => p.orderId === order.id);
+  if (mine.some((p) => p.status === 'submitted' || p.status === 'completed')) {
+    return res.status(400).json({ error: 'You have already sent payment details for this order. Please wait while we verify them.' });
+  }
+  db.payments = db.payments.filter((p) => !(p.orderId === order.id && p.side === 'client' && ['pending', 'failed'].includes(p.status)));
+  const nowIso = new Date().toISOString();
+  let payment = null;
+  if (method === 'momo' || method === 'bank') {
+    payment = {
+      id: uid('PAY'), orderId: order.id, amountUSD: order.totalUSD, currency: 'USD', exchangeRate: order.exchangeRate, method,
+      side: 'client', status: 'pending', reference: '',
+      note: method === 'momo' ? 'Awaiting mobile money transaction ID' : 'Awaiting transfer reference', createdAt: nowIso, updatedAt: nowIso
+    };
+    db.payments.push(payment);
+  }
+  order.paymentMethod = method; order.updatedAt = nowIso;
+  save();
+  res.json({ order, payment });
+});
+
 /* ---------------- Customer payments: bank transfer and mobile money ----------------
    The customer sends the money to the store's own account / wallet (details are set by the owner in
    Admin -> Settings) and submits the transaction ID. An admin checks it against the bank or wallet

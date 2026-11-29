@@ -108,13 +108,14 @@ function toast(msg, type = '') {
   $('#toastRoot').appendChild(t);
   setTimeout(() => { t.style.opacity = '0'; t.style.transition = '.3s'; setTimeout(() => t.remove(), 320); }, 3200);
 }
-function openModal(html, cls = '') {
+function openModal(html, cls = '', onDismiss) {
   const b = document.createElement('div');
   b.className = 'modal-backdrop';
   b.innerHTML = `<div class="modal ${cls}">${html}</div>`;
-  b.addEventListener('click', (e) => { if (e.target === b) b.remove(); });
+  const dismiss = () => { b.remove(); if (onDismiss) onDismiss(); };
+  b.addEventListener('click', (e) => { if (e.target === b) dismiss(); });
   $('#modalRoot').appendChild(b);
-  $$('.modal-x', b).forEach(x => x.addEventListener('click', () => b.remove()));
+  $$('.modal-x', b).forEach(x => x.addEventListener('click', dismiss));
   return b;
 }
 function closeModal() { $('#modalRoot').innerHTML = ''; }
@@ -719,6 +720,7 @@ async function renderCheckout(app) {
     const ship = shipFor(zone, sub - disc);
     return { sub, disc, ship, total: round2(sub - disc + ship) };
   }
+  let placing = false;
   function refreshSummary() {
     const c = calc();
     $('#sumBox', app).innerHTML = `
@@ -731,6 +733,8 @@ async function renderCheckout(app) {
   }
   function selectMethod(m) {
     checkoutState.method = m;
+    const pb = $('#placeBtn', app);   // changing the method always gives you a fresh, clickable button
+    if (pb && !placing) { pb.disabled = false; pb.innerHTML = 'Place order · <span id="placeAmt"></span>'; $('#placeAmt', app).textContent = money(calc().total); }
     $$('.pay-method', app).forEach(b => b.classList.toggle('on', b.dataset.m === m));
     $('#methodHint', app).textContent = HINTS[m];
   }
@@ -761,7 +765,7 @@ async function renderCheckout(app) {
     if (!address.fullName || !address.phone || !address.line1 || !address.city) {
       toast('Please fill in all required delivery fields.', 'err'); return;
     }
-    const btn = $('#placeBtn', app); btn.disabled = true; btn.textContent = 'Placing order…';
+    const btn = $('#placeBtn', app); btn.disabled = true; btn.textContent = 'Placing order…'; placing = true;
     try {
       const { order, payment } = await api('/api/orders', {
         method: 'POST',
@@ -783,7 +787,7 @@ async function renderCheckout(app) {
       }
     } catch (e) {
       toast(e.message, 'err'); btn.disabled = false; btn.innerHTML = 'Place order · <span id="placeAmt"></span>'; refreshSummary();
-    }
+    } finally { placing = false; }
   });
   guardImages(app);
 }
@@ -848,7 +852,7 @@ function openTransferModal(payment, order) {
       <p style="font-size:14.5px;color:var(--ink-2);margin-bottom:12px">Your order <b>${esc(order.id)}</b> is reserved. Pay it, then enter your ${momo ? 'transaction ID' : 'reference'} below.</p>
       ${transferPanelHtml(payment, order)}
       <p style="font-size:12.5px;color:var(--muted);text-align:center;margin-top:10px">Our team checks your payment and your order moves to “Paid”. You can also do this later from My Orders.</p>
-    </div>`);
+    </div>`, '', () => go('#/order/' + order.id)); // closing the box without paying takes you to the order, where you can still pay or change the method
   wireTransfer(m, payment, () => {
     closeModal();
     toast('Submitted — awaiting verification ⏳', 'warn');
@@ -987,6 +991,19 @@ async function renderOrder(app, id) {
           <div class="kv"><span>Delivery</span><b>${o.shippingUSD === 0 ? 'FREE' : money(o.shippingUSD, o.exchangeRate)}</b></div>
           <div class="kv total"><span>Total</span><span>${money(o.totalUSD, o.exchangeRate)}</span></div>
         </div>
+        ${(() => {
+          const canSwitch = o.status === 'awaiting_payment' && o.paymentStatus === 'unpaid' && !(activePay && ['submitted', 'completed'].includes(activePay.status));
+          if (!canSwitch) return '';
+          const pd = state.settings.paymentDetails || { bank: {}, momo: [] };
+          const opts = [
+            ...((pd.momo || []).some(m => m.number) ? [['momo', '📱 Mobile money']] : []),
+            ...((pd.bank && pd.bank.bankName && pd.bank.accountName && pd.bank.accountNumber) ? [['bank', '🏦 Bank transfer']] : []),
+            ['cod', '💵 Cash on delivery']
+          ].filter(x => x[0] !== o.paymentMethod);
+          return opts.length ? `<div class="panel" id="methodPanel"><h3>Change payment method</h3>
+            <p style="font-size:13.5px;color:var(--muted);margin-bottom:10px">Not paid yet? You can switch before you send any money.</p>
+            <div style="display:flex;flex-direction:column;gap:8px">${opts.map(x => `<button class="btn ghost block" data-newm="${x[0]}">${x[1]}</button>`).join('')}</div></div>` : '';
+        })()}
         <div style="display:flex;flex-direction:column;gap:10px">
           <a class="btn ghost block" href="#/orders">← All my orders</a>
         </div>
@@ -994,6 +1011,15 @@ async function renderOrder(app, id) {
     </div>
   </div>`;
 
+  $$('[data-newm]', app).forEach(b => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      const { payment } = await api('/api/orders/' + id + '/payment-method', { method: 'POST', body: { method: b.dataset.newm } });
+      toast('Payment method changed ✅');
+      await renderOrder(app, id);
+      if (payment) { const pn = $('#payPanel', app); if (pn) pn.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    } catch (e) { toast(e.message, 'err'); b.disabled = false; }
+  }));
   if ($('#trSubmit', app)) wireTransfer($('#payPanel', app), activePay, () => { toast('Submitted — awaiting verification ⏳', 'warn'); renderOrder(app, id); });
   guardImages(app);
 }
