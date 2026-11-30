@@ -206,6 +206,9 @@ function cleanUnit(unit, qty) {
 db.products.forEach((p) => { if (p.unit == null) Object.assign(p, cleanUnit('', 1)); });
 save();
 const MOMO_PROVIDERS = ['Orange Money', 'Africell Money', 'QMoney'];
+/* Payment methods customers can use today. Cash on delivery and bank transfer were retired: money must be in before we ship.
+   Card payments (debit, credit, prepaid) need a licensed payment gateway: add 'card' here once the gateway integration is live. */
+const ENABLED_METHODS = ['momo'];
 const bankReady = () => { const b = db.settings.paymentDetails.bank; return !!(b.bankName && b.accountName && b.accountNumber); };
 const momoReady = () => db.settings.paymentDetails.momo.filter((m) => m.number && m.accountName);
 const clean = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
@@ -305,7 +308,7 @@ function adminOnly(req, res, next) {
 app.get('/api/health', (req, res) => res.json({ ok: true, store: db.settings.storeName }));
 
 /* ---------------- Settings / Products (public) ---------------- */
-const publicSettings = () => { const { rateHistory, alertEmail, ...rest } = db.settings; return { ...rest, rateUpdatedAt: rateHistory.length ? rateHistory[rateHistory.length - 1].at : null }; };
+const publicSettings = () => { const { rateHistory, alertEmail, ...rest } = db.settings; return { ...rest, paymentMethods: ENABLED_METHODS.filter((m) => m !== 'momo' || momoReady().length), rateUpdatedAt: rateHistory.length ? rateHistory[rateHistory.length - 1].at : null }; };
 app.get('/api/settings', (req, res) => res.json(publicSettings()));
 
 app.get('/api/products', (req, res) => {
@@ -595,7 +598,7 @@ app.post('/api/orders', auth, (req, res) => {
   const { items, address, paymentMethod, coupon, notes } = req.body || {};
   const method = ['momo', 'bank', 'cod'].includes(paymentMethod) ? paymentMethod : null;
   if (!method) return res.status(400).json({ error: 'Please choose a payment method.' });
-  if (method === 'bank' && !bankReady()) return res.status(400).json({ error: 'Bank transfer is not available right now. Please choose another payment method.' });
+  if (!ENABLED_METHODS.includes(method)) return res.status(400).json({ error: 'That payment method is no longer available. Please pay with mobile money.' });
   if (method === 'momo' && !momoReady().length) return res.status(400).json({ error: 'Mobile money is not available right now. Please choose another payment method.' });
   if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: 'Your cart is empty.' });
   if (!address || !address.fullName || !address.phone || !address.line1 || !address.city) {
@@ -687,7 +690,7 @@ app.post('/api/orders/:id/payment-method', auth, (req, res) => {
   if (!method) return res.status(400).json({ error: 'Please choose a payment method.' });
   if (order.status !== 'awaiting_payment' || order.paymentStatus !== 'unpaid') return res.status(400).json({ error: 'The payment method can no longer be changed for this order.' });
   if (method === order.paymentMethod) return res.status(400).json({ error: 'This order already uses that payment method.' });
-  if (method === 'bank' && !bankReady()) return res.status(400).json({ error: 'Bank transfer is not available right now.' });
+  if (!ENABLED_METHODS.includes(method)) return res.status(400).json({ error: 'That payment method is no longer available. Please pay with mobile money.' });
   if (method === 'momo' && !momoReady().length) return res.status(400).json({ error: 'Mobile money is not available right now.' });
   const mine = db.payments.filter((p) => p.orderId === order.id);
   if (mine.some((p) => p.status === 'submitted' || p.status === 'completed')) {

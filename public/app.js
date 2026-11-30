@@ -55,7 +55,7 @@ const store = {
   set wishlist(v) { localStorage.setItem('lm_wishlist', JSON.stringify(v)); updateBadges(); }
 };
 const state = { user: null, settings: { storeName: 'ZUPA', exchangeRate: 23.5, shippingFeeUSD: 7.5, freeShippingOverUSD: 75, categories: [] }, products: [] };
-let checkoutState = { method: 'bank', coupon: null, zone: '' };
+let checkoutState = { method: 'momo', coupon: null, zone: '' };
 
 async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(path, {   // callers already pass full '/api/...' paths
@@ -292,17 +292,17 @@ async function renderHome(app) {
       <div class="hero-art">
         <div class="hero-card">
           <h4>Choose how you pay</h4>
-          <div class="pay-row"><span>📱 Mobile money</span><span>🏦 Bank transfer</span><span>💵 Cash on delivery</span></div>
+          <div class="pay-row"><span>📱 Mobile money</span></div>
         </div>
         <div class="hero-float a">📦 Order #ZP-5T3W7 shipped<small>Track it in My Orders</small></div>
-        <div class="hero-float b">✅ Payment verified<small>Bank transfer · Le 7,917.75</small></div>
+        <div class="hero-float b">✅ Payment verified<small>Mobile money · Le 7,917.75</small></div>
       </div>
     </div>
   </section>
 
   <div class="container">
     <div class="why-strip">
-      <div class="why-card"><div class="ico">🔒</div><b>Secure payments</b><span>Mobile money &amp; bank transfer, verified by our team.</span></div>
+      <div class="why-card"><div class="ico">🔒</div><b>Secure payments</b><span>Pay with mobile money. Every payment is verified before we ship.</span></div>
       <div class="why-card"><div class="ico">🚚</div><b>Fast delivery</b><span>${state.settings.freeShippingOverUSD > 0 ? `Free delivery in ${esc(zonesOf()[0].name)} on orders over ${money(state.settings.freeShippingOverUSD)}.` : 'Delivery across Sierra Leone.'}</span></div>
       <div class="why-card"><div class="ico">💱</div><b>Prices in Leones</b><span>Every price is in Le, so there is nothing to convert.</span></div>
       <div class="why-card"><div class="ico">🤝</div><b>Local support</b><span>Real people in Freetown, ready to help with your order.</span></div>
@@ -653,8 +653,8 @@ async function renderCheckout(app) {
   const pd = state.settings.paymentDetails || { bank: {}, momo: [] };
   const momoOpts = (pd.momo || []).filter(m => m.number);
   const bankOk = !!(pd.bank && pd.bank.bankName && pd.bank.accountName && pd.bank.accountNumber);
-  const AVAIL = [...(momoOpts.length ? ['momo'] : []), ...(bankOk ? ['bank'] : []), 'cod'];
-  checkoutState = { method: AVAIL.includes(checkoutState.method) ? checkoutState.method : AVAIL[0], coupon: checkoutState.coupon, zone: zonesOf().some(z => z.name === checkoutState.zone) ? checkoutState.zone : zonesOf()[0].name };
+  const AVAIL = (state.settings.paymentMethods || ['momo']).filter(m => m !== 'momo' || momoOpts.length);
+  checkoutState = { method: AVAIL.includes(checkoutState.method) ? checkoutState.method : AVAIL[0] || '', coupon: checkoutState.coupon, zone: zonesOf().some(z => z.name === checkoutState.zone) ? checkoutState.zone : zonesOf()[0].name };
 
   app.innerHTML = `
   <div class="container page">
@@ -688,8 +688,7 @@ async function renderCheckout(app) {
           <h2>2 · Payment method</h2>
           <div class="pay-methods" id="payMethods">
             ${momoOpts.length ? `<button class="pay-method" data-m="momo"><span class="ico">📱</span><b>Mobile Money</b><span>${esc(momoOpts.map(m => m.provider).join(', '))}</span></button>` : ''}
-            ${bankOk ? '<button class="pay-method" data-m="bank"><span class="ico">🏦</span><b>Bank transfer</b><span>Transfer first — our team verifies it</span></button>' : ''}
-            <button class="pay-method" data-m="cod"><span class="ico">💵</span><b>Cash on delivery</b><span>Pay the rider when your order arrives</span></button>
+            ${AVAIL.length ? '' : '<div class="error-text">Online payments are being set up. Please check back soon.</div>'}
           </div>
           <div id="methodHint" style="background:var(--brand-xl);border-radius:10px;padding:12px 14px;font-size:13.5px;color:var(--ink-2);margin-top:12px"></div>
         </div>
@@ -718,8 +717,7 @@ async function renderCheckout(app) {
 
   const HINTS = {
     momo: 'After placing your order, send the total to our mobile money number and enter the transaction ID. Our team verifies it, then your order moves forward.',
-    bank: 'Order is placed first. Transfer the total to our bank account and submit your transfer reference — our admin verifies it and your order moves forward.',
-    cod: 'No payment now. Our rider collects cash when your order is delivered. Available nationwide.'
+    '': ''
   };
   function calc() {
     const sub = round2(rows.reduce((s, r) => s + r.p.priceUSD * r.qty, 0));
@@ -748,7 +746,8 @@ async function renderCheckout(app) {
     const pb = $('#placeBtn', app);   // changing the method always gives you a fresh, clickable button
     if (pb && !placing) { pb.disabled = false; pb.innerHTML = 'Place order · <span id="placeAmt"></span>'; $('#placeAmt', app).textContent = money(calc().total); }
     $$('.pay-method', app).forEach(b => b.classList.toggle('on', b.dataset.m === m));
-    $('#methodHint', app).textContent = HINTS[m];
+    $('#methodHint', app).textContent = HINTS[m] || '';
+    if (!m && pb) { pb.disabled = true; }
   }
   $$('.pay-method', app).forEach(b => b.addEventListener('click', () => selectMethod(b.dataset.m)));
   selectMethod(checkoutState.method);
@@ -1013,9 +1012,7 @@ async function renderOrder(app, id) {
           const pd = state.settings.paymentDetails || { bank: {}, momo: [] };
           const opts = [
             ...((pd.momo || []).some(m => m.number) ? [['momo', '📱 Mobile money']] : []),
-            ...((pd.bank && pd.bank.bankName && pd.bank.accountName && pd.bank.accountNumber) ? [['bank', '🏦 Bank transfer']] : []),
-            ['cod', '💵 Cash on delivery']
-          ].filter(x => x[0] !== o.paymentMethod);
+          ].filter(x => x[0] !== o.paymentMethod && (state.settings.paymentMethods || ['momo']).includes(x[0]));
           return opts.length ? `<div class="panel" id="methodPanel"><h3>Change payment method</h3>
             <p style="font-size:13.5px;color:var(--muted);margin-bottom:10px">Not paid yet? You can switch before you send any money.</p>
             <div style="display:flex;flex-direction:column;gap:8px">${opts.map(x => `<button class="btn ghost block" data-newm="${x[0]}">${x[1]}</button>`).join('')}</div></div>` : '';
@@ -2213,8 +2210,7 @@ const LEGAL = {
 <h2>4. Payment</h2>
 <ul>
   <li><b>Mobile money:</b> send the total to our mobile money number shown at checkout, then enter the transaction ID. Your order moves forward once our team has verified the payment.</li>
-  <li><b>Bank transfer:</b> transfer the total to our bank account and submit your transfer reference. Your order moves forward once our team has verified the payment.</li>
-  <li><b>Cash on delivery:</b> pay the delivery rider when you receive your order.</li>
+  <li><b>Pay before we ship.</b> Every order is paid in advance. We do not offer cash on delivery or bank transfer. We are adding card payments (debit, credit and prepaid cards), and we will update these terms when they are available.</li>
   <li>Orders that stay unpaid for a reasonable time may be cancelled.</li>
 </ul>
 
@@ -2238,8 +2234,8 @@ const LEGAL = {
 <ul>
   <li><b>If we cancel your order</b> (for example, an item is out of stock, a price was wrong, or we could not reach you), and you had already paid, we refund everything you paid for that order, including the delivery fee.</li>
   <li><b>Within 3 working days.</b> We send the refund within 3 working days of the day we cancel. Working days are Monday to Friday, not counting Saturdays, Sundays and public holidays in Sierra Leone. Your order page shows the date the refund is due.</li>
-  <li><b>The same way you paid.</b> A refund is sent back by the same route it came in. If you paid by <b>mobile money</b>, we refund the same mobile money number you paid from. If you paid by <b>bank transfer</b>, we refund the same bank account. We cannot refund to a different number or account.</li>
-  <li><b>Cash on delivery:</b> nothing is paid in advance, so there is nothing to refund.</li>
+  <li><b>The same way you paid.</b> A refund is sent back by the same route it came in. If you paid by <b>mobile money</b>, we refund the same mobile money number you paid from. When card payments are available, a card payment will be refunded to the same card. We cannot refund to a different number, account or card.</li>
+  <li><b>Nothing paid, nothing to refund.</b> If an order is cancelled before any payment reached us, there is nothing to refund.</li>
   <li>If you sent a payment that we could not verify before the order was cancelled, we first check that it reached us and then refund it in the same way and in the same time.</li>
   <li>We will email you when the refund is sent. Your bank or mobile money provider may take a little time to show it in your account, and that part is outside our control.</li>
 </ul>

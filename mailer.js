@@ -86,7 +86,7 @@ function paymentSubmittedAlert(o, pay) {
 }
 function orderConfirmation(o, name) {
   const b = orderBlock(o);
-  const next = o.paymentMethod === 'cod' ? 'You will pay cash when your order is delivered.' : 'Please send the total to our account, then enter your transaction ID on your order page. We verify it and your order moves forward.';
+  const next = o.paymentMethod === 'cod' ? 'You will pay cash when your order is delivered.' : 'Please send the total to our mobile money number, then enter your transaction ID on your order page. We verify it and your order moves forward.';
   const subject = `Your ZUPA order ${o.id}`;
   const text = `Hi ${name || 'there'},\n\nThank you for your order ${o.id}.\n\n${b.text}\n\n${next}\n\nZUPA - Your everyday shopping destination.`;
   return { subject, text, html: wrap(`<p>Hi ${esc(name || 'there')},</p><p>Thank you for your order <b>${esc(o.id)}</b>.</p>${b.html}<p>${esc(next)}</p>`) };
@@ -100,7 +100,11 @@ function etaText(o) {
 const dayText = (x) => new Date(x).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Freetown' });
 function cancelMsg(o) {
   const r = o.refund;
-  if (!r) return `Your order ${o.id} has been cancelled by the store. If you already sent a payment, please contact us and we will sort out your refund. We are sorry for the trouble.`;
+  if (!r) {
+    // Cash on delivery (older orders) or an order nothing was paid for: there is nothing to refund.
+    if (o.paymentMethod === 'cod' || o.paymentStatus !== 'paid') return `Your order ${o.id} has been cancelled by the store. No payment was received for it, so there is nothing to refund. If you did send money, please reply with your transaction ID and we will sort it out. We are sorry for the trouble.`;
+    return `Your order ${o.id} has been cancelled by the store. Please contact us about your refund. We are sorry for the trouble.`;
+  }
   return `Your order ${o.id} has been cancelled by the store, and we are sorry for the trouble. Your payment of ${le(r.amountUSD, r.exchangeRate)} will be refunded within 3 working days (by ${dayText(r.due)}), the same way it reached us: to ${r.to}. We will email you again when the refund has been sent.`;
 }
 function orderStatusEmail(o, name, kind) {

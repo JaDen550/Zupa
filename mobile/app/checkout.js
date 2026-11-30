@@ -31,13 +31,12 @@ export default function Checkout() {
 
   const pd = settings.paymentDetails || { bank: {}, momo: [] };
   const momoOpts = (pd.momo || []).filter((m) => m.number);
-  const bankOk = !!(pd.bank && pd.bank.bankName && pd.bank.accountName && pd.bank.accountNumber);
+  // Mobile money only for now (cash on delivery and bank transfer were retired); the server says which methods are open.
+  const open = settings.paymentMethods || ['momo'];
   const METHODS = [
-    ...(momoOpts.length ? [{ id: 'momo', sub: momoOpts.map((m) => m.provider).join(', ') }] : []),
-    ...(bankOk ? [{ id: 'bank', sub: 'Transfer first — our team verifies it' }] : []),
-    { id: 'cod', sub: 'Pay the rider when it arrives' }
+    ...(open.includes('momo') && momoOpts.length ? [{ id: 'momo', sub: momoOpts.map((m) => m.provider).join(', ') }] : [])
   ];
-  const method = METHODS.some((m) => m.id === chosen) ? chosen : METHODS[0].id;
+  const method = METHODS.some((m) => m.id === chosen) ? chosen : (METHODS[0] ? METHODS[0].id : '');
 
   if (!user) return <Redirect href="/login" />;
   if (!cart.length && !placed) return <Redirect href="/cart" />;
@@ -69,6 +68,7 @@ export default function Checkout() {
     if (!addr.fullName || !addr.phone || !addr.line1 || !addr.city) {
       return setErr('Please fill in your name, phone, address and city.');
     }
+    if (!method) return setErr('Online payments are being set up. Please check back soon.');
     setPlacing(true);
     try {
       const res = await api('/api/orders', {
@@ -120,6 +120,7 @@ export default function Checkout() {
 
         <Card>
           <Text style={{ fontWeight: '800', fontSize: 16, marginBottom: 10 }}>Payment method</Text>
+          {METHODS.length ? null : <Text style={{ color: C.danger || '#c92a2a', fontWeight: '700' }}>Online payments are being set up. Please check back soon.</Text>}
           {METHODS.map((m) => {
             const on = method === m.id;
             return (
