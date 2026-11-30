@@ -48,4 +48,49 @@ function resetEmail(name, code) {
   return { subject: 'Your ZUPA password reset code', text, html };
 }
 
-module.exports = { configured, sendMail, resetEmail, parseFrom };
+/* ---- order / payment notification emails ---- */
+const le = (usd, rate) => 'Le ' + (Math.round(usd * rate * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const METHOD = { momo: 'Mobile money', bank: 'Bank transfer', cod: 'Cash on delivery' };
+function itemLines(o) {
+  return (o.items || []).map((i) => `${i.qty} x ${i.name}${i.size ? ' (' + i.size + ')' : ''}${i.unit ? ' [' + i.unit + ' of ' + (i.unitQty || 1) + ']' : ''} - ${le(i.priceUSD * i.qty, o.exchangeRate)}`);
+}
+function orderBlock(o) {
+  const a = o.address || {}, r = o.exchangeRate;
+  const lines = itemLines(o);
+  const text = [...lines, '',
+    `Subtotal: ${le(o.subtotalUSD, r)}`, ...(o.discountUSD ? [`Discount: -${le(o.discountUSD, r)}`] : []),
+    `Delivery: ${o.shippingUSD ? le(o.shippingUSD, r) : 'FREE'}`, `TOTAL: ${le(o.totalUSD, r)}`, '',
+    `Payment: ${METHOD[o.paymentMethod] || o.paymentMethod}`,
+    `Deliver to: ${a.fullName}, ${a.phone}`, `${a.line1}, ${a.city}${a.region ? ', ' + a.region : ''}${a.zone ? ' (' + a.zone + ')' : ''}`,
+    ...(o.notes ? ['Note: ' + o.notes] : [])].join('\n');
+  const html = `<ul style="padding-left:18px;margin:8px 0">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+  <p style="margin:6px 0">Subtotal: ${esc(le(o.subtotalUSD, r))}${o.discountUSD ? `<br>Discount: -${esc(le(o.discountUSD, r))}` : ''}<br>Delivery: ${o.shippingUSD ? esc(le(o.shippingUSD, r)) : 'FREE'}<br><b style="font-size:17px">Total: ${esc(le(o.totalUSD, r))}</b></p>
+  <p style="margin:6px 0">Payment: <b>${esc(METHOD[o.paymentMethod] || o.paymentMethod)}</b><br>Deliver to: ${esc(a.fullName)}, ${esc(a.phone)}<br>${esc(a.line1)}, ${esc(a.city)}${a.region ? ', ' + esc(a.region) : ''}${a.zone ? ' (' + esc(a.zone) + ')' : ''}${o.notes ? '<br>Note: ' + esc(o.notes) : ''}</p>`;
+  return { text, html };
+}
+const wrap = (inner) => `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#2b2b2b"><h2 style="color:#e8590c;margin:0 0 12px">ZUPA</h2>${inner}<p style="color:#888;font-size:12px;margin-top:18px">ZUPA - Your everyday shopping destination.</p></div>`;
+
+function newOrderAlert(o, customer) {
+  const b = orderBlock(o);
+  const subject = `New order ${o.id} - ${le(o.totalUSD, o.exchangeRate)} (${METHOD[o.paymentMethod] || o.paymentMethod})`;
+  const text = `New order ${o.id} from ${customer || o.address.fullName}\n\n${b.text}\n\nOpen Admin > Orders to process it.`;
+  return { subject, text, html: wrap(`<h3 style="margin:0 0 6px">New order ${esc(o.id)}</h3><p style="margin:0 0 6px">From <b>${esc(customer || o.address.fullName)}</b></p>${b.html}<p>Open <b>Admin &gt; Orders</b> to process it.</p>`) };
+}
+function paymentSubmittedAlert(o, pay) {
+  const amt = le(pay.amountUSD, pay.exchangeRate || o.exchangeRate);
+  const subject = `Payment to verify: ${amt} for order ${o.id}`;
+  const text = `A customer says they have paid ${amt} for order ${o.id}.\nMethod: ${METHOD[pay.method] || pay.method}\nTransaction ID: ${pay.reference}\n${pay.note}\n\nCheck it against your bank / wallet statement, then mark it verified in Admin > Payments. Nothing is marked paid automatically.`;
+  return { subject, text, html: wrap(`<h3 style="margin:0 0 6px">Payment to verify</h3><p>A customer says they have paid <b>${esc(amt)}</b> for order <b>${esc(o.id)}</b>.</p><p>Method: ${esc(METHOD[pay.method] || pay.method)}<br>Transaction ID: <b>${esc(pay.reference)}</b><br>${esc(pay.note)}</p><p>Check it against your bank / wallet statement, then mark it verified in <b>Admin &gt; Payments</b>. Nothing is marked paid automatically.</p>`) };
+}
+function orderConfirmation(o, name) {
+  const b = orderBlock(o);
+  const next = o.paymentMethod === 'cod' ? 'You will pay cash when your order is delivered.' : 'Please send the total to our account, then enter your transaction ID on your order page. We verify it and your order moves forward.';
+  const subject = `Your ZUPA order ${o.id}`;
+  const text = `Hi ${name || 'there'},\n\nThank you for your order ${o.id}.\n\n${b.text}\n\n${next}\n\nZUPA - Your everyday shopping destination.`;
+  return { subject, text, html: wrap(`<p>Hi ${esc(name || 'there')},</p><p>Thank you for your order <b>${esc(o.id)}</b>.</p>${b.html}<p>${esc(next)}</p>`) };
+}
+function testEmail() {
+  return { subject: 'ZUPA test email', text: 'This is a test. Order alerts will arrive at this address.', html: wrap('<p>This is a test. Order alerts will arrive at this address. ✅</p>') };
+}
+
+module.exports = { configured, sendMail, resetEmail, parseFrom, newOrderAlert, paymentSubmittedAlert, orderConfirmation, testEmail };

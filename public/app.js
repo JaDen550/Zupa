@@ -2028,6 +2028,11 @@ function adminSettings(c) {
           <div id="zoneRows"></div>
           <button type="button" class="btn ghost sm" id="zoneAdd" style="margin-top:8px">＋ Add delivery area</button>
         </div>
+        <div class="field" id="alertBox"><label>Order alert emails</label>
+          <div class="hint" style="margin:0 0 8px">We email you for every new order and every payment a customer submits. Separate up to 3 addresses with commas.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="alEmail" type="text" placeholder="you@example.com" style="flex:1;min-width:200px">
+          <button type="button" class="btn ghost sm" id="alSave">Save</button><button type="button" class="btn ghost sm" id="alTest">Send test email</button></div>
+          <div id="alMsg" class="hint" style="margin-top:6px"></div></div>
         <div class="field"><label>Categories (comma separated)</label><input id="stCats" value="${esc(s.categories.join(', '))}"></div>
         <button class="btn" id="stSave">Save settings</button>
         <div id="stMsg"></div>
@@ -2058,6 +2063,20 @@ function adminSettings(c) {
     $$('[data-zdel]', c).forEach(b => b.addEventListener('click', () => { zones = readZones(); zones.splice(+b.dataset.zdel, 1); drawZones(); }));
   };
   drawZones();
+  const alMsg = (t, cls) => { $('#alMsg', c).innerHTML = `<span class="${cls || ''}">${esc(t)}</span>`; };
+  api('/api/admin/alerts').then(a => {
+    $('#alEmail', c).value = a.email || '';
+    alMsg(!a.emailConfigured ? 'Email sending is not set up on the server yet, so no alerts can be sent.' : a.sendingTo.length ? 'Alerts go to: ' + a.sendingTo.join(', ') : 'No address yet — add one so you get alerts.', !a.emailConfigured || !a.sendingTo.length ? 'error-text' : 'ok-text');
+  }).catch(() => {});
+  $('#alSave', c).addEventListener('click', async () => {
+    try { const a = await api('/api/admin/alerts', { method: 'PUT', body: { email: $('#alEmail', c).value } }); alMsg(a.sendingTo.length ? 'Saved. Alerts go to: ' + a.sendingTo.join(', ') : 'Saved (no address).', 'ok-text'); }
+    catch (e) { alMsg(e.message, 'error-text'); }
+  });
+  $('#alTest', c).addEventListener('click', async () => {
+    const b = $('#alTest', c); b.disabled = true; alMsg('Sending…');
+    try { const r = await api('/api/admin/alerts/test', { method: 'POST', body: {} }); alMsg('Test email sent to ' + r.sentTo.join(', ') + '. Check your inbox (and spam).', 'ok-text'); }
+    catch (e) { alMsg(e.message, 'error-text'); } finally { b.disabled = false; }
+  });
   $('#zoneAdd', c).addEventListener('click', () => { zones = readZones(); if (zones.length >= 12) { toast('Maximum 12 areas.', 'warn'); return; } zones.push({ name: '', feeSLE: '' }); drawZones(); });
   $('#stSave', c).addEventListener('click', async () => {
     const btn = $('#stSave', c); btn.disabled = true; btn.textContent = 'Saving…';

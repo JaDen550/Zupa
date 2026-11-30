@@ -303,7 +303,7 @@ function adminOnly(req, res, next) {
 app.get('/api/health', (req, res) => res.json({ ok: true, store: db.settings.storeName }));
 
 /* ---------------- Settings / Products (public) ---------------- */
-const publicSettings = () => { const { rateHistory, ...rest } = db.settings; return { ...rest, rateUpdatedAt: rateHistory.length ? rateHistory[rateHistory.length - 1].at : null }; };
+const publicSettings = () => { const { rateHistory, alertEmail, ...rest } = db.settings; return { ...rest, rateUpdatedAt: rateHistory.length ? rateHistory[rateHistory.length - 1].at : null }; };
 app.get('/api/settings', (req, res) => res.json(publicSettings()));
 
 app.get('/api/products', (req, res) => {
@@ -446,6 +446,20 @@ app.post('/api/auth/change-password', auth, (req, res) => {
 /* Forgot password. With an email provider set up (see mailer.js) the 6-digit code is emailed.
    Without one, the code is printed in the server console instead (local testing only). */
 const mailer = require('./mailer');
+/* Order alerts: the owner(s) get an email for every new order and every payment a customer submits, and the customer gets a
+   confirmation. Never blocks or fails an order: errors are only logged (without any keys). */
+const alertTargets = () => {
+  const set = String(db.settings.alertEmail || process.env.ALERT_EMAIL || '').split(/[,;\s]+/).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+  if (set.length) return set;
+  return db.users.filter((u) => u.adminRole === 'owner' && u.email && !u.deletedAt).map((u) => u.email).filter((e) => !/@zupa\.sl$/i.test(e));
+};
+function notify(kind, to, build) {
+  if (!mailer.configured() || !to || (Array.isArray(to) && !to.length)) return;
+  for (const addr of [].concat(to)) {
+    let m; try { m = build(); } catch (e) { console.error('[ZUPA] Could not build the', kind, 'email:', e.message); return; }
+    mailer.sendMail({ to: addr, ...m }).catch((e) => console.error('[ZUPA] Could not send the', kind, 'email:', e.message));
+  }
+}
 app.post('/api/auth/forgot', (req, res) => {
   if (limited(req, 'forgot', 5, 60 * 60000)) return res.status(429).json({ error: 'Too many requests. Please try again later.' });
   const email = normEmail(req.body && req.body.email);
@@ -653,6 +667,8 @@ app.post('/api/orders', auth, (req, res) => {
   } // cod: no payment record until delivered / admin records it
 
   save();
+  notify('new-order alert', alertTargets(), () => mailer.newOrderAlert(order, req.user.name));
+  if (req.user.email && !/@zupa\.sl$/i.test(req.user.email)) notify('order confirmation', req.user.email, () => mailer.orderConfirmation(order, req.user.name));
   res.json({ order, payment });
 });
 
@@ -723,6 +739,7 @@ app.post('/api/payments/:id/submit-reference', auth, (req, res) => {
   pay.updatedAt = new Date().toISOString();
   if (order.paymentStatus === 'failed') order.paymentStatus = 'unpaid';
   save();
+  notify('payment alert', alertTargets(), () => mailer.paymentSubmittedAlert(order, pay));
   res.json({ ok: true, payment: pay, order });
 });
 
@@ -1133,6 +1150,28 @@ app.delete('/api/admin/coupons/:code', (req, res) => {
   c.active = false;
   save();
   res.json({ ok: true });
+});
+
+/* order-alert email address (owner only; never part of the public settings) */
+app.get('/api/admin/alerts', (req, res) => {
+  res.json({ email: db.settings.alertEmail || '', sendingTo: alertTargets(), emailConfigured: mailer.configured() });
+});
+app.put('/api/admin/alerts', (req, res) => {
+  if (req.user.adminRole !== 'owner') return res.status(403).json({ error: 'Only the store owner can change where alerts are sent.' });
+  const raw = String((req.body || {}).email || '').trim();
+  const list = raw ? raw.split(/[,;\s]+/).filter(Boolean) : [];
+  if (list.length > 3 || list.some((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || e.length > 120)) return res.status(400).json({ error: 'Enter up to 3 valid email addresses, separated by commas.' });
+  db.settings.alertEmail = list.join(', ');
+  logAudit(req, 'alerts.update', list.length ? `${list.length} address(es)` : 'cleared');
+  save();
+  res.json({ email: db.settings.alertEmail, sendingTo: alertTargets(), emailConfigured: mailer.configured() });
+});
+app.post('/api/admin/alerts/test', async (req, res) => {
+  if (!mailer.configured()) return res.status(400).json({ error: 'No email service is set up on the server yet (BREVO_API_KEY and MAIL_FROM in Render).' });
+  const to = alertTargets();
+  if (!to.length) return res.status(400).json({ error: 'Enter an alert email address first, and save it.' });
+  try { for (const a of to) await mailer.sendMail({ to: a, ...mailer.testEmail() }); res.json({ ok: true, sentTo: to }); }
+  catch (e) { res.status(502).json({ error: 'The email service refused it: ' + e.message.replace(/[A-Za-z0-9_-]{24,}/g, '…').slice(0, 160) }); }
 });
 
 /* settings admin */
