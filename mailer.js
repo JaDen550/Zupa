@@ -39,7 +39,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function resetEmail(name, code) {
   const text = `Hi ${name || 'there'},\n\nYour ZUPA password reset code is ${code}.\nIt works for 15 minutes. If you did not ask for it, ignore this email: your password has not changed.\n\nZUPA - Your everyday shopping destination.`;
   const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#2b2b2b">
-  <h2 style="color:#e8590c;margin:0 0 12px">ZUPA</h2>
+  ${logoHead()}
   <p>Hi ${esc(name || 'there')},</p>
   <p>Your password reset code is:</p>
   <p style="font-size:32px;letter-spacing:6px;font-weight:700;background:#fff4e6;padding:14px 18px;border-radius:10px;display:inline-block;margin:6px 0">${esc(code)}</p>
@@ -68,7 +68,9 @@ function orderBlock(o) {
   <p style="margin:6px 0">Payment: <b>${esc(METHOD[o.paymentMethod] || o.paymentMethod)}</b><br>Deliver to: ${esc(a.fullName)}, ${esc(a.phone)}<br>${esc(a.line1)}, ${esc(a.city)}${a.region ? ', ' + esc(a.region) : ''}${a.zone ? ' (' + esc(a.zone) + ')' : ''}${o.notes ? '<br>Note: ' + esc(o.notes) : ''}</p>`;
   return { text, html };
 }
-const wrap = (inner) => `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#2b2b2b"><h2 style="color:#e8590c;margin:0 0 12px">ZUPA</h2>${inner}<p style="color:#888;font-size:12px;margin-top:18px">ZUPA - Your everyday shopping destination.</p></div>`;
+const siteUrl = () => String(process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'https://zupa-dk45.onrender.com').replace(/\/+$/, '');
+const logoHead = () => `<table role="presentation" style="margin:0 0 14px"><tr><td style="padding-right:10px"><img src="${siteUrl()}/logo.png" width="44" height="44" alt="ZUPA" style="display:block;border:0"></td><td style="font-size:24px;font-weight:700;color:#e8590c">ZUPA</td></tr></table>`;
+const wrap = (inner) => `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#2b2b2b">${logoHead()}${inner}<p style="color:#888;font-size:12px;margin-top:18px">ZUPA - Your everyday shopping destination.</p></div>`;
 
 function newOrderAlert(o, customer) {
   const b = orderBlock(o);
@@ -89,6 +91,12 @@ function orderConfirmation(o, name) {
   const text = `Hi ${name || 'there'},\n\nThank you for your order ${o.id}.\n\n${b.text}\n\n${next}\n\nZUPA - Your everyday shopping destination.`;
   return { subject, text, html: wrap(`<p>Hi ${esc(name || 'there')},</p><p>Thank you for your order <b>${esc(o.id)}</b>.</p>${b.html}<p>${esc(next)}</p>`) };
 }
+function etaText(o) {
+  if (!o.eta || !o.eta.from || !o.eta.to) return '';
+  const d = (x) => new Date(x).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Africa/Freetown' });
+  const a = d(o.eta.from), b = d(o.eta.to);
+  return ' Expected delivery: ' + (a === b ? a : a + ' to ' + b) + '.';
+}
 function orderStatusEmail(o, name, kind) {
   const b = orderBlock(o);
   const a = o.address || {};
@@ -97,6 +105,16 @@ function orderStatusEmail(o, name, kind) {
       subject: `Your ZUPA order ${o.id} is being processed`,
       head: 'Your order is being processed',
       msg: `Good news - we have received everything and are now packing your order ${o.id}. We will email you again when it is delivered.`
+    },
+    shipped: {
+      subject: `Your ZUPA order ${o.id} is on its way`,
+      head: 'Your order is on its way',
+      msg: `Your order ${o.id} has been handed to our delivery rider and is on its way to ${a.line1 || 'your address'}${a.city ? ', ' + a.city : ''}.${etaText(o)} Please keep your phone close so the rider can reach you.`
+    },
+    cancelled: {
+      subject: `Your ZUPA order ${o.id} was cancelled`,
+      head: 'Your order was cancelled',
+      msg: `Your order ${o.id} has been cancelled by the store. If you already paid, please contact us and we will sort out your refund. We are sorry for the trouble.`
     },
     delivered: {
       subject: `Your ZUPA order ${o.id} has been delivered`,

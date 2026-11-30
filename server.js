@@ -1005,6 +1005,15 @@ app.get('/api/admin/orders', (req, res) => {
     });
   res.json(list);
 });
+// Tell the customer once per status: processing, shipped (with the delivery estimate), delivered, cancelled.
+function emailStatus(o, status) {
+  if (!['processing', 'shipped', 'delivered', 'cancelled'].includes(status)) return;
+  o.emailed = o.emailed || {};
+  const cust = db.users.find((u) => u.id === o.userId);
+  if (o.emailed[status] || !cust || !cust.email || /@zupa\.sl$/i.test(cust.email)) return;
+  o.emailed[status] = new Date().toISOString();
+  notify('order ' + status, cust.email, () => mailer.orderStatusEmail(o, cust.name, status));
+}
 app.put('/api/admin/orders/:id', (req, res) => {
   const o = db.orders.find((x) => x.id === req.params.id);
   if (!o) return res.status(404).json({ error: 'Order not found.' });
@@ -1017,9 +1026,11 @@ app.put('/api/admin/orders/:id', (req, res) => {
       const p = db.products.find((x) => x.id === it.productId);
       if (p) p.stock += it.qty;
     }
+    const wasCancelled = o.status === 'cancelled';
     o.status = 'cancelled';
     trackForStatus(o, 'cancelled');
     o.updatedAt = nowIso;
+    if (!wasCancelled) emailStatus(o, 'cancelled');
     save();
     return res.json(o);
   }
@@ -1036,15 +1047,7 @@ app.put('/api/admin/orders/:id', (req, res) => {
   if (status === 'shipped') setEta(o, (req.body || {}).eta, req.user.name);
   o.status = status;
   o.updatedAt = nowIso;
-  // tell the customer once when the order starts being processed and once when it is delivered
-  if (changed && ['processing', 'delivered'].includes(status)) {
-    o.emailed = o.emailed || {};
-    const cust = db.users.find((u) => u.id === o.userId);
-    if (!o.emailed[status] && cust && cust.email && !/@zupa\.sl$/i.test(cust.email)) {
-      o.emailed[status] = nowIso;
-      notify('order ' + status, cust.email, () => mailer.orderStatusEmail(o, cust.name, status));
-    }
-  }
+  if (changed) emailStatus(o, status);
   save();
   res.json(o);
 });
