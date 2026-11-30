@@ -89,8 +89,26 @@ function orderConfirmation(o, name) {
   const text = `Hi ${name || 'there'},\n\nThank you for your order ${o.id}.\n\n${b.text}\n\n${next}\n\nZUPA - Your everyday shopping destination.`;
   return { subject, text, html: wrap(`<p>Hi ${esc(name || 'there')},</p><p>Thank you for your order <b>${esc(o.id)}</b>.</p>${b.html}<p>${esc(next)}</p>`) };
 }
+function orderStatusEmail(o, name, kind) {
+  const b = orderBlock(o);
+  const a = o.address || {};
+  const T = {
+    processing: {
+      subject: `Your ZUPA order ${o.id} is being processed`,
+      head: 'Your order is being processed',
+      msg: `Good news - we have received everything and are now packing your order ${o.id}. We will email you again when it is delivered.`
+    },
+    delivered: {
+      subject: `Your ZUPA order ${o.id} has been delivered`,
+      head: 'Your order has been delivered',
+      msg: `Your order ${o.id} was marked as delivered to ${a.line1 || 'your address'}${a.city ? ', ' + a.city : ''}. Thank you for shopping with ZUPA! If anything is not right, please contact us and we will help.`
+    }
+  }[kind];
+  const text = `Hi ${name || 'there'},\n\n${T.msg}\n\n${b.text}\n\nZUPA - Your everyday shopping destination.`;
+  return { subject: T.subject, text, html: wrap(`<h3 style="margin:0 0 6px">${esc(T.head)}</h3><p>Hi ${esc(name || 'there')},</p><p>${esc(T.msg)}</p>${b.html}`) };
+}
 function testEmail() {
   return { subject: 'ZUPA test email', text: 'This is a test. Order alerts will arrive at this address.', html: wrap('<p>This is a test. Order alerts will arrive at this address. ✅</p>') };
 }
 
-module.exports = { configured, sendMail, resetEmail, parseFrom, newOrderAlert, paymentSubmittedAlert, orderConfirmation, testEmail };
+module.exports = { configured, sendMail, resetEmail, parseFrom, newOrderAlert, paymentSubmittedAlert, orderConfirmation, orderStatusEmail, testEmail };

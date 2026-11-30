@@ -1031,10 +1031,20 @@ app.put('/api/admin/orders/:id', (req, res) => {
   if (status === 'processing' && !['paid', 'awaiting_payment'].includes(o.status) && o.paymentStatus !== 'paid') {
     return res.status(400).json({ error: 'Order must be paid first.' });
   }
-  if (o.status !== status) { trackForStatus(o, status); logAudit(req, 'order.' + status, o.id); }
+  const changed = o.status !== status;
+  if (changed) { trackForStatus(o, status); logAudit(req, 'order.' + status, o.id); }
   if (status === 'shipped') setEta(o, (req.body || {}).eta, req.user.name);
   o.status = status;
   o.updatedAt = nowIso;
+  // tell the customer once when the order starts being processed and once when it is delivered
+  if (changed && ['processing', 'delivered'].includes(status)) {
+    o.emailed = o.emailed || {};
+    const cust = db.users.find((u) => u.id === o.userId);
+    if (!o.emailed[status] && cust && cust.email && !/@zupa\.sl$/i.test(cust.email)) {
+      o.emailed[status] = nowIso;
+      notify('order ' + status, cust.email, () => mailer.orderStatusEmail(o, cust.name, status));
+    }
+  }
   save();
   res.json(o);
 });
