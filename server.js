@@ -132,6 +132,8 @@ function applyRate() {
   db.settings.deliveryZones.forEach((z) => { z.feeUSD = roundUSD(z.feeSLE / r); z.freeOverSLE = db.settings.freeShippingOverSLE; z.freeOverUSD = db.settings.freeShippingOverUSD; });
 }
 applyRate();
+// Orders cancelled before this fix may still have payments waiting to be verified: close them.
+db.payments.forEach((p) => { const o = db.orders.find((x) => x.id === p.orderId); if (o && o.status === 'cancelled' && ['pending', 'submitted'].includes(p.status)) { p.status = 'cancelled'; p.note = 'Order cancelled'; } });
 // One-time cleanup of orders placed before dollar amounts were kept exact: snap every unit price, the shipping fee and the
 // discount to whole cents of Leones, and rebuild the totals from them (so Le 200 x 3 reads Le 600.00, not Le 599.88).
 if (!db.leSnapDone) {
@@ -1029,6 +1031,14 @@ function startRefund(o) {
     due: addWorkingDays(Date.now(), 3).toISOString()
   };
 }
+// A cancelled order has nothing left to verify: close its open payments (the refund record keeps the customer's reference).
+function closeOpenPayments(o) {
+  for (const p of db.payments) {
+    if (p.orderId === o.id && ['pending', 'submitted'].includes(p.status)) {
+      p.status = 'cancelled'; p.note = 'Order cancelled' + (o.refund ? ' — refund ' + (o.refund.status === 'sent' ? 'sent' : 'due') : ''); p.updatedAt = new Date().toISOString();
+    }
+  }
+}
 // Tell the customer once per status: processing, shipped (with the delivery estimate), delivered, cancelled.
 function emailStatus(o, status) {
   if (!['processing', 'shipped', 'delivered', 'cancelled', 'refunded'].includes(status)) return;
@@ -1054,7 +1064,7 @@ app.put('/api/admin/orders/:id', (req, res) => {
     o.status = 'cancelled';
     trackForStatus(o, 'cancelled');
     o.updatedAt = nowIso;
-    if (!wasCancelled) { startRefund(o); emailStatus(o, 'cancelled'); if (o.refund) logAudit(req, 'refund.due', o.id + ' ' + o.refund.to); }
+    if (!wasCancelled) { startRefund(o); closeOpenPayments(o); emailStatus(o, 'cancelled'); if (o.refund) logAudit(req, 'refund.due', o.id + ' ' + o.refund.to); }
     save();
     return res.json(o);
   }
@@ -1128,6 +1138,7 @@ app.post('/api/admin/payments/:id', (req, res) => {
   const { action, note } = req.body || {};
   const o = db.orders.find((x) => x.id === p.orderId);
   const nowIso = new Date().toISOString();
+  if (o && o.status === 'cancelled') return res.status(400).json({ error: 'This order was cancelled, so its payment can no longer be verified.' });
   if (action === 'complete') {
     p.status = 'completed';
     p.note = note || 'Verified by admin';

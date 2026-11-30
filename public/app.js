@@ -1708,7 +1708,7 @@ async function adminOrders(c) {
         <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>
           ${filtered.length ? filtered.map(o => {
-    const pending = (o.payments || []).find(p => ['pending', 'submitted'].includes(p.status));
+    const pending = o.status === 'cancelled' ? null : (o.payments || []).find(p => ['pending', 'submitted'].includes(p.status));
     const next = NEXT_STATUS[o.status];
     const canRecord = o.paymentStatus !== 'paid' && o.status !== 'cancelled' && o.status !== 'delivered';
     return `<tr>
