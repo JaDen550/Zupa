@@ -26,8 +26,8 @@ function guardImages(root) {
     img.addEventListener('error', () => { img.src = FALLBACK_IMG; }, { once: true });
   });
 }
+const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const fmtDate = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 // Dollar amounts must stay precise (not rounded to cents), otherwise Le 200 turns into Le 199.99.
 const round2 = (n) => Math.round(n * 1e8) / 1e8;
 
@@ -911,7 +911,8 @@ async function renderOrder(app, id) {
 
   const timeline = cancelled ? `
     <div class="tl-step done"><div class="tl-dot">✓</div><div><b>Order placed</b><span>${fmtDate(o.createdAt)}</span></div></div>
-    <div class="tl-step current"><div class="tl-dot">✕</div><div><b>Cancelled</b><span>Stock was returned to inventory.</span></div></div>`
+    <div class="tl-step current"><div class="tl-dot">✕</div><div><b>Cancelled</b><span>${o.refund ? 'Your refund is being arranged.' : 'The store cancelled this order.'}</span></div></div>
+    ${o.refund ? `<div class="tl-step ${o.refund.status === 'sent' ? 'done' : 'current'}"><div class="tl-dot">${o.refund.status === 'sent' ? '✓' : '↩'}</div><div><b>Refund ${o.refund.status === 'sent' ? 'sent' : 'on its way'}</b><span>${o.refund.status === 'sent' ? fmtDate(o.refund.sentAt) : 'Due by ' + fmtDay(o.refund.due)}</span></div></div>` : ''}`
     : ORDER_FLOW.map((s, i) => {
       const delivered = o.status === 'delivered';
       const isDone = delivered || i < flowIdx;
@@ -932,9 +933,12 @@ async function renderOrder(app, id) {
     <div class="order-hero">
       <div class="check">${cancelled ? '✕' : flowIdx >= 4 ? '🎉' : '✓'}</div>
       <h1>${cancelled ? 'Order cancelled' : flowIdx >= 4 ? 'Order delivered!' : 'Order confirmed!'}</h1>
-      <p>${cancelled ? 'Any reserved stock has been released.' : `Thanks ${esc(o.address.fullName.split(' ')[0])} — we'll keep you posted at every step.`}</p>
+      <p>${cancelled ? 'This order was cancelled by the store.' : `Thanks ${esc(o.address.fullName.split(' ')[0])} — we'll keep you posted at every step.`}</p>
       <div class="o-id-big">#${esc(o.id)}</div>
       <div style="margin-top:14px">${pill(o.status)} ${pill(o.paymentStatus)}</div>
+      ${cancelled && o.refund ? `<div class="panel" style="margin:16px auto 0;max-width:520px;text-align:left;border-left:4px solid var(--brand)"><b>${o.refund.status === 'sent' ? 'Refund sent' : 'Refund within 3 working days'}</b><div style="font-size:14px;margin-top:6px;line-height:1.6">${o.refund.status === 'sent'
+        ? `We sent <b>${money(o.refund.amountUSD, o.refund.exchangeRate)}</b> to ${esc(o.refund.to)} on ${fmtDate(o.refund.sentAt)}${o.refund.sentRef ? ' (transaction ID ' + esc(o.refund.sentRef) + ')' : ''}.`
+        : `We will refund <b>${money(o.refund.amountUSD, o.refund.exchangeRate)}</b> by <b>${fmtDay(o.refund.due)}</b>, the same way you paid: to ${esc(o.refund.to)}.`}</div></div>` : ''}
     </div>
 
     <div class="order-layout">
@@ -1713,8 +1717,9 @@ async function adminOrders(c) {
               <td>${o.items.reduce((s, i) => s + i.qty, 0)}</td>
               <td><b>${money(o.totalUSD, o.exchangeRate)}</b></td>
               <td>${pill(o.paymentStatus)}<br><span style="font-size:12px;color:var(--muted)">${METHOD[o.paymentMethod] ? METHOD[o.paymentMethod].icon + ' ' + METHOD[o.paymentMethod].label : ''}</span></td>
-              <td>${pill(o.status)}</td>
+              <td>${pill(o.status)}${o.refund ? `<br><span style="font-size:12px;color:${o.refund.status === 'sent' ? 'var(--ok)' : 'var(--danger, #c92a2a)'};font-weight:700">${o.refund.status === 'sent' ? 'Refund sent' : 'Refund due ' + fmtDay(o.refund.due)}</span><br><span style="font-size:12px;color:var(--muted)">to ${esc(o.refund.to)}</span>` : ''}</td>
               <td><div class="actions">
+                ${o.refund && o.refund.status === 'pending' ? `<button class="btn gold sm" data-refund="${esc(o.id)}">Mark refund sent</button>` : ''}
                 ${pending ? `<button class="btn gold sm" data-verify="${esc(o.id)}">Verify payment</button>` : ''}
                 ${o.status === 'shipped' ? `<button class="btn ghost sm" data-eta="${esc(o.id)}">Update estimate</button>` : ''}
                 ${next && (o.paymentStatus === 'paid' || next !== 'processing') ? `<button class="btn sm" data-adv="${esc(o.id)}" data-next="${next}">${next === 'processing' ? 'Start processing' : next === 'shipped' ? 'Mark shipped' : 'Mark delivered'}</button>` : ''}
@@ -1782,8 +1787,25 @@ async function adminOrders(c) {
       } catch (e) { $('#rpErr', m).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; btn.disabled = false; btn.textContent = 'Record payment'; }
     });
   }));
+  $$('[data-refund]', c).forEach(b => b.addEventListener('click', () => {
+    const o = list.find(x => x.id === b.dataset.refund); if (!o || !o.refund) return;
+    const m = openModal(`
+      <div class="modal-head"><h3>Refund · #${esc(o.id)}</h3><button class="modal-x">✕</button></div>
+      <div class="modal-body">
+        <p style="margin-top:0">Send <b>${money(o.refund.amountUSD, o.refund.exchangeRate)}</b> to <b>${esc(o.refund.to)}</b>${o.refund.verified ? '' : '<br><span style="color:var(--danger,#c92a2a)">The payment was never verified. Check it arrived in your account before refunding.</span>'}<br>Due by ${fmtDay(o.refund.due)}. Then enter the transaction ID of your refund. The customer is emailed.</p>
+        <div class="field"><label>Refund transaction ID *</label><input id="rfRef" maxlength="60" placeholder="e.g. MP240101.1234"></div>
+        <div id="rfErr"></div>
+        <button class="btn block" id="rfGo">Mark refund as sent</button>
+      </div>`);
+    $('#rfGo', m).addEventListener('click', async () => {
+      const ref = $('#rfRef', m).value.trim();
+      if (ref.length < 3) { $('#rfErr', m).innerHTML = '<div class="error-text">Enter the refund transaction ID.</div>'; return; }
+      try { await api('/api/admin/orders/' + o.id + '/refund', { method: 'POST', body: { reference: ref } }); closeModal(); toast('Refund marked as sent'); adminOrders(c); }
+      catch (e) { $('#rfErr', m).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; }
+    });
+  }));
   $$('[data-cancel]', c).forEach(b => b.addEventListener('click', () => {
-    confirmDialog('Cancel order?', 'Stock will be returned to inventory.', async () => {
+    confirmDialog('Cancel order?', 'Stock goes back to inventory. If the customer paid by mobile money or bank, they are emailed that a refund is coming within 3 working days.', async () => {
       await api('/api/admin/orders/' + b.dataset.cancel, { method: 'PUT', body: { status: 'cancelled' } });
       await refreshProducts(); toast('Order cancelled'); adminOrders(c);
     }, true);
@@ -2105,7 +2127,7 @@ function adminSettings(c) {
 /* ==================== LEGAL PAGES ==================== */
 const SITE_TITLE = document.title;
 const CONTACT_EMAIL = 'zupaonlinestore@gmail.com';
-const LEGAL_UPDATED = '27 November 2026';
+const LEGAL_UPDATED = '30 November 2026';
 const MAIL = `<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`;
 const LEGAL = {
   privacy: {
@@ -2126,6 +2148,7 @@ const LEGAL = {
 <ul>
   <li>To create and manage your account and sign you in.</li>
   <li>To process, pack and deliver your orders, verify payments and show you delivery tracking.</li>
+  <li>To refund you. When you pay by mobile money we keep the provider and the phone number you paid from, and for bank transfers your transfer reference, so a refund can go back to the same account.</li>
   <li>To send you password-reset codes and to reply to your questions.</li>
   <li>To keep the store secure, prevent fraud and misuse, and keep records we need for accounting and disputes.</li>
   <li>To understand which products sell well (for example the best-sellers list).</li>
@@ -2181,11 +2204,11 @@ const LEGAL = {
 <ul>
   <li>All prices are in Leones (Le). The price you see when you place your order is the price you pay.</li>
   <li>Stock is limited. Product photos and descriptions are as accurate as we can make them, but colours and packaging may vary a little.</li>
-  <li>If a price is clearly wrong, we may cancel the order and refund anything you paid.</li>
+  <li>If a price is clearly wrong, we may cancel the order and refund anything you paid (see section 7).</li>
 </ul>
 
 <h2>3. Orders</h2>
-<p>Placing an order is an offer to buy. We accept it when we confirm it, which may be after we verify your payment. Once you have placed an order you cannot cancel it yourself, so please check your items, sizes and delivery details before you confirm. If something is wrong, contact us straight away and we will do our best to help. We may refuse or cancel an order, for example if an item is out of stock, a payment cannot be verified or we suspect fraud. If you have already paid, we will refund you.</p>
+<p>Placing an order is an offer to buy. We accept it when we confirm it, which may be after we verify your payment. Once you have placed an order you cannot cancel it yourself, so please check your items, sizes and delivery details before you confirm. If something is wrong, contact us straight away and we will do our best to help. We may refuse or cancel an order, for example if an item is out of stock, a payment cannot be verified or we suspect fraud. If you have already paid, we will refund you in full, as explained in section 7.</p>
 
 <h2>4. Payment</h2>
 <ul>
@@ -2207,26 +2230,36 @@ const LEGAL = {
 <ul>
   <li>Please check your items when they arrive.</li>
   <li>If an item is damaged, faulty or not what you ordered, email ${MAIL} within 48 hours of delivery with your order number and, if you can, a photo. Please keep the item and its packaging.</li>
-  <li>We will then repair, replace or refund the item, as we judge fair.</li>
+  <li>We will then repair, replace or refund the item, as we judge fair. If we refund it, the money goes back the way you paid, within 3 working days of our approval (see section 7).</li>
   <li>Food and other perishable goods cannot be returned unless they arrive spoiled or damaged.</li>
 </ul>
 
-<h2>7. Reviews and your conduct</h2>
+<h2>7. Cancellations and refunds</h2>
+<ul>
+  <li><b>If we cancel your order</b> (for example, an item is out of stock, a price was wrong, or we could not reach you), and you had already paid, we refund everything you paid for that order, including the delivery fee.</li>
+  <li><b>Within 3 working days.</b> We send the refund within 3 working days of the day we cancel. Working days are Monday to Friday, not counting Saturdays, Sundays and public holidays in Sierra Leone. Your order page shows the date the refund is due.</li>
+  <li><b>The same way you paid.</b> A refund is sent back by the same route it came in. If you paid by <b>mobile money</b>, we refund the same mobile money number you paid from. If you paid by <b>bank transfer</b>, we refund the same bank account. We cannot refund to a different number or account.</li>
+  <li><b>Cash on delivery:</b> nothing is paid in advance, so there is nothing to refund.</li>
+  <li>If you sent a payment that we could not verify before the order was cancelled, we first check that it reached us and then refund it in the same way and in the same time.</li>
+  <li>We will email you when the refund is sent. Your bank or mobile money provider may take a little time to show it in your account, and that part is outside our control.</li>
+</ul>
+
+<h2>8. Reviews and your conduct</h2>
 <ul>
   <li>Reviews must be honest and must not be abusive, unlawful or misleading. We may remove reviews that break this rule.</li>
   <li>Do not use the site for fraud, try to break into accounts or systems, or interfere with how the store works.</li>
 </ul>
 
-<h2>8. Our content</h2>
+<h2>9. Our content</h2>
 <p>The ZUPA name, logo, website and our own designs, including the TBT (The Bold Tribe) collection, belong to us. Please do not copy or reuse them without our permission.</p>
 
-<h2>9. Our responsibility</h2>
+<h2>10. Our responsibility</h2>
 <p>We will do our best to give you a good service. To the extent the law allows, ZUPA is not responsible for indirect or consequential losses, and our total responsibility for any order is limited to the amount you paid for it. Nothing in these terms limits any right you have by law that cannot be limited.</p>
 
-<h2>10. Changes</h2>
+<h2>11. Changes</h2>
 <p>We may update these terms. The date at the top shows when they last changed. If you keep using ZUPA after a change, you accept the updated terms.</p>
 
-<h2>11. Governing law and contact</h2>
+<h2>12. Governing law and contact</h2>
 <p>These terms are governed by the laws of Sierra Leone. Questions or complaints? Email ${MAIL}.</p>`
   }
 };

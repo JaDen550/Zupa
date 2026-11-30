@@ -735,6 +735,7 @@ app.post('/api/payments/:id/submit-reference', auth, (req, res) => {
   if (used) return res.status(400).json({ error: 'That reference has already been used for another payment. Please check it, or contact the store.' });
   pay.status = 'submitted';
   pay.reference = ref;
+  if (pay.method === 'momo') { pay.provider = provider; pay.senderPhone = String(senderPhone).trim(); }   // kept so a refund goes back to the same wallet
   pay.note = note;
   pay.updatedAt = new Date().toISOString();
   if (order.paymentStatus === 'failed') order.paymentStatus = 'unpaid';
@@ -1005,9 +1006,32 @@ app.get('/api/admin/orders', (req, res) => {
     });
   res.json(list);
 });
+/* Refunds: when the store cancels an order the customer has paid for (or says they paid), the money goes back the way it came,
+   within 3 working days (Mon-Fri). The admin marks it as sent once the transfer is done. */
+function addWorkingDays(from, n) {
+  const d = new Date(from);
+  while (n > 0) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w !== 0 && w !== 6) n--; }
+  return d;
+}
+function startRefund(o) {
+  if (o.refund || !['momo', 'bank'].includes(o.paymentMethod)) return;
+  const mine = db.payments.filter((p) => p.orderId === o.id && p.side === 'client');
+  const paid = mine.find((p) => p.status === 'completed') || (o.paymentStatus === 'paid' ? mine[0] : null);
+  const claimed = mine.find((p) => p.status === 'submitted');
+  const pay = paid || claimed;
+  if (!pay) return;
+  const to = o.paymentMethod === 'momo'
+    ? `${pay.provider || 'mobile money'}${pay.senderPhone ? ' ' + pay.senderPhone : ' number you paid from'}`
+    : 'the bank account you paid from';
+  o.refund = {
+    status: 'pending', method: o.paymentMethod, to, reference: pay.reference || '', verified: !!paid,
+    amountUSD: o.totalUSD, exchangeRate: o.exchangeRate, createdAt: new Date().toISOString(),
+    due: addWorkingDays(Date.now(), 3).toISOString()
+  };
+}
 // Tell the customer once per status: processing, shipped (with the delivery estimate), delivered, cancelled.
 function emailStatus(o, status) {
-  if (!['processing', 'shipped', 'delivered', 'cancelled'].includes(status)) return;
+  if (!['processing', 'shipped', 'delivered', 'cancelled', 'refunded'].includes(status)) return;
   o.emailed = o.emailed || {};
   const cust = db.users.find((u) => u.id === o.userId);
   if (o.emailed[status] || !cust || !cust.email || /@zupa\.sl$/i.test(cust.email)) return;
@@ -1030,7 +1054,7 @@ app.put('/api/admin/orders/:id', (req, res) => {
     o.status = 'cancelled';
     trackForStatus(o, 'cancelled');
     o.updatedAt = nowIso;
-    if (!wasCancelled) emailStatus(o, 'cancelled');
+    if (!wasCancelled) { startRefund(o); emailStatus(o, 'cancelled'); if (o.refund) logAudit(req, 'refund.due', o.id + ' ' + o.refund.to); }
     save();
     return res.json(o);
   }
@@ -1048,6 +1072,19 @@ app.put('/api/admin/orders/:id', (req, res) => {
   o.status = status;
   o.updatedAt = nowIso;
   if (changed) emailStatus(o, status);
+  save();
+  res.json(o);
+});
+app.post('/api/admin/orders/:id/refund', (req, res) => {
+  const o = db.orders.find((x) => x.id === req.params.id);
+  if (!o || !o.refund) return res.status(404).json({ error: 'This order has no refund to send.' });
+  if (o.refund.status === 'sent') return res.status(400).json({ error: 'This refund was already marked as sent.' });
+  const ref = String((req.body || {}).reference || '').trim().slice(0, 60);
+  if (ref.length < 3) return res.status(400).json({ error: 'Enter the transaction ID of the refund you sent.' });
+  o.refund.status = 'sent'; o.refund.sentAt = new Date().toISOString(); o.refund.sentBy = req.user.name; o.refund.sentRef = ref;
+  o.updatedAt = o.refund.sentAt;
+  logAudit(req, 'refund.sent', o.id + ' ref ' + ref);
+  emailStatus(o, 'refunded');
   save();
   res.json(o);
 });

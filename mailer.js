@@ -97,6 +97,12 @@ function etaText(o) {
   const a = d(o.eta.from), b = d(o.eta.to);
   return ' Expected delivery: ' + (a === b ? a : a + ' to ' + b) + '.';
 }
+const dayText = (x) => new Date(x).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Freetown' });
+function cancelMsg(o) {
+  const r = o.refund;
+  if (!r) return `Your order ${o.id} has been cancelled by the store. If you already sent a payment, please contact us and we will sort out your refund. We are sorry for the trouble.`;
+  return `Your order ${o.id} has been cancelled by the store, and we are sorry for the trouble. Your payment of ${le(r.amountUSD, r.exchangeRate)} will be refunded within 3 working days (by ${dayText(r.due)}), the same way it reached us: to ${r.to}. We will email you again when the refund has been sent.`;
+}
 function orderStatusEmail(o, name, kind) {
   const b = orderBlock(o);
   const a = o.address || {};
@@ -114,7 +120,12 @@ function orderStatusEmail(o, name, kind) {
     cancelled: {
       subject: `Your ZUPA order ${o.id} was cancelled`,
       head: 'Your order was cancelled',
-      msg: `Your order ${o.id} has been cancelled by the store. If you already paid, please contact us and we will sort out your refund. We are sorry for the trouble.`
+      msg: cancelMsg(o)
+    },
+    refunded: {
+      subject: `Your ZUPA refund for order ${o.id} has been sent`,
+      head: 'Your refund has been sent',
+      msg: `We have sent your refund of ${o.refund ? le(o.refund.amountUSD, o.refund.exchangeRate) : ''} for order ${o.id} to ${o.refund ? o.refund.to : 'your account'}${o.refund && o.refund.sentRef ? ' (transaction ID ' + o.refund.sentRef + ')' : ''}. It can take a little time to show in your account. If you do not see it, please contact us.`
     },
     delivered: {
       subject: `Your ZUPA order ${o.id} has been delivered`,
