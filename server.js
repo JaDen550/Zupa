@@ -126,7 +126,7 @@ db.orders.forEach((o) => { if (!o.exchangeRate) o.exchangeRate = _r0; });
 db.payments.forEach((x) => { if (!x.exchangeRate) { const o = db.orders.find((q) => q.id === x.orderId); x.exchangeRate = (o && o.exchangeRate) || _r0; } });
 function applyRate() {
   const r = db.settings.exchangeRate;
-  db.products.forEach((p) => { p.priceUSD = roundUSD(p.priceSLE / r); });
+  db.products.forEach((p) => { p.priceUSD = roundUSD(p.priceSLE / r); if (p.wasPriceSLE > p.priceSLE) p.wasPriceUSD = roundUSD(p.wasPriceSLE / r); else { delete p.wasPriceSLE; delete p.wasPriceUSD; } });
   db.settings.shippingFeeUSD = roundUSD(db.settings.shippingFeeSLE / r);
   db.settings.freeShippingOverUSD = roundUSD(db.settings.freeShippingOverSLE / r);
   db.settings.deliveryZones.forEach((z) => { z.feeUSD = roundUSD(z.feeSLE / r); z.freeOverSLE = db.settings.freeShippingOverSLE; z.freeOverUSD = db.settings.freeShippingOverUSD; });
@@ -291,7 +291,7 @@ function pwProblem(pw, isAdminAcct) {
 }
 function publicUser(u) {
   if (!u) return null;
-  const { passwordHash, salt, reset, failedLogins, lockedUntil, ...rest } = u;
+  const { passwordHash, salt, reset, failedLogins, lockedUntil, viewed, ...rest } = u;
   return rest;
 }
 function auth(req, res, next) {
@@ -380,6 +380,12 @@ app.get('/api/products/:id', (req, res) => {
   const p = db.products.find((x) => x.id === req.params.id && x.active);
   if (!p) return res.status(404).json({ error: 'Product not found.' });
   p.views = (p.views || 0) + 1; lazySave();
+  const me = currentUser(req);   // remember what a signed-in customer looked at, so we can tell them when it goes on sale
+  if (me && me.role !== 'admin') {
+    me.viewed = (me.viewed || []).filter((v) => v.id !== p.id);
+    me.viewed.unshift({ id: p.id, at: new Date().toISOString() });
+    if (me.viewed.length > 40) me.viewed.length = 40;
+  }
   const rating = p.reviews.length ? round2(p.reviews.reduce((s, r) => s + r.rating, 0) / p.reviews.length) : 0;
   const related = db.products
     .filter((x) => x.active && x.category === p.category && x.id !== p.id)
@@ -504,7 +510,8 @@ app.post('/api/auth/reset', (req, res) => {
 
 const AVATAR_IDS = ['lion', 'elephant', 'leopard', 'parrot', 'chimp', 'turtle', 'fish', 'palm', 'sun', 'coffee', 'drum', 'star', 'heart', 'rocket', 'crown', 'flame'];
 app.put('/api/auth/profile', auth, (req, res) => {
-  const { name, phone, city, avatar } = req.body || {};
+  const { name, phone, city, avatar, notifyDeals } = req.body || {};
+  if (notifyDeals != null) req.user.notifyDeals = !!notifyDeals;
   if (avatar != null) {
     if (avatar !== '' && !AVATAR_IDS.includes(avatar)) return res.status(400).json({ error: 'Please choose one of the avatars.' });
     req.user.avatar = avatar;
@@ -890,6 +897,75 @@ function setPrice(p, b) {
   p.priceUSD = roundUSD(p.priceSLE / db.settings.exchangeRate);
 }
 
+/* ---------------- Notifications (in-app) ----------------
+   - 'delivered': sent the moment an order is marked delivered, with a Received button. If the customer has not
+     confirmed after 24 hours, an email follows (see sweepReceiveReminders).
+   - 'deal': sent when a product's price drops, to customers who bought it or looked at it in the last 30 days. */
+if (!Array.isArray(db.notifications)) db.notifications = [];
+function notifyUser(userId, n) {
+  db.notifications.push({ id: uid('N'), userId, readAt: null, createdAt: new Date().toISOString(), ...n });
+  const mine = db.notifications.filter((x) => x.userId === userId);
+  if (mine.length > 60) { const drop = new Set(mine.slice(0, mine.length - 60).map((x) => x.id)); db.notifications = db.notifications.filter((x) => !drop.has(x.id)); }
+}
+// a price cut keeps the old price so shoppers see it crossed out; a rise or a return to the old price clears it
+function trackPriceChange(p, oldPrice) {
+  const was = p.wasPriceSLE > oldPrice ? p.wasPriceSLE : oldPrice;
+  p.wasPriceSLE = was;
+  return (was - p.priceSLE) / was >= 0.05;   // only real discounts (5% or more) are announced
+}
+function notifyDeal(p) {
+  const since = Date.now() - 30 * 86400000;
+  const bought = new Set(db.orders.filter((o) => o.status !== 'cancelled' && (o.items || []).some((i) => i.productId === p.id)).map((o) => o.userId));
+  const pct = Math.round(((p.wasPriceSLE - p.priceSLE) / p.wasPriceSLE) * 100);
+  const fmt = (n) => 'Le ' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  for (const u of db.users) {
+    if (u.role === 'admin' || u.active === false || u.deletedAt || u.notifyDeals === false) continue;
+    const viewed = (u.viewed || []).some((v) => v.id === p.id && new Date(v.at).getTime() >= since);
+    if (!bought.has(u.id) && !viewed) continue;
+    if (db.notifications.some((n) => n.userId === u.id && n.type === 'deal' && n.productId === p.id && Date.now() - new Date(n.createdAt).getTime() < 6 * 3600000)) continue;
+    notifyUser(u.id, { type: 'deal', productId: p.id, title: `${pct}% off: ${p.name}`, body: `Now ${fmt(p.priceSLE)} (was ${fmt(p.wasPriceSLE)}). ${bought.has(u.id) ? 'You bought this before.' : 'You looked at this recently.'}`, link: '#/product/' + p.id });
+  }
+}
+app.get('/api/notifications', auth, (req, res) => {
+  const mine = db.notifications.filter((n) => n.userId === req.user.id).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 40);
+  res.json({ unread: mine.filter((n) => !n.readAt).length, items: mine });
+});
+app.post('/api/notifications/read', auth, (req, res) => {
+  const { id } = req.body || {};
+  const now = new Date().toISOString();
+  db.notifications.forEach((n) => { if (n.userId === req.user.id && !n.readAt && (!id || n.id === id)) n.readAt = now; });
+  save();
+  res.json({ ok: true });
+});
+// The customer confirms the package arrived (the "Received" button).
+app.post('/api/orders/:id/received', auth, (req, res) => {
+  const o = orderByIdFor(req, req.params.id);
+  if (!o) return res.status(404).json({ error: 'Order not found.' });
+  if (o.status !== 'delivered') return res.status(400).json({ error: 'You can confirm once the order is marked as delivered.' });
+  if (!o.receivedAt) {
+    o.receivedAt = new Date().toISOString();
+    db.notifications.forEach((n) => { if (n.userId === o.userId && n.orderId === o.id && !n.readAt) n.readAt = o.receivedAt; });
+    save();
+  }
+  res.json({ ...o, payments: db.payments.filter((p) => p.orderId === o.id) });
+});
+// Email the reminder to customers who have not confirmed after 24 hours. Runs every 10 minutes (and once after start-up).
+function sweepReceiveReminders() {
+  const cutoff = Date.now() - 24 * 3600000;
+  let changed = false;
+  for (const o of db.orders) {
+    if (o.status !== 'delivered' || o.receivedAt || !o.deliveredAt || new Date(o.deliveredAt).getTime() > cutoff) continue;
+    o.emailed = o.emailed || {};
+    if (o.emailed.receiveReminder) continue;
+    o.emailed.receiveReminder = new Date().toISOString(); changed = true;
+    const cust = db.users.find((u) => u.id === o.userId);
+    if (cust && cust.email && !/@zupa\.sl$/i.test(cust.email)) notify('receive reminder', cust.email, () => mailer.receiveReminderEmail(o, cust.name));
+  }
+  if (changed) save();
+}
+setInterval(sweepReceiveReminders, 10 * 60 * 1000).unref();
+setTimeout(sweepReceiveReminders, 30 * 1000).unref();
+
 /* products CRUD */
 app.get('/api/admin/products', (req, res) => res.json(db.products));
 app.post('/api/admin/products', (req, res) => {
@@ -972,7 +1048,9 @@ app.put('/api/admin/products/:id', (req, res) => {
   const b = req.body || {};
   if (b.name != null) p.name = String(b.name).slice(0, 120);
   if (b.category != null) p.category = b.category;
+  const oldPrice = p.priceSLE;
   if (b.priceUSD != null || b.priceSLE != null) setPrice(p, b);
+  const dropped = p.priceSLE < oldPrice ? trackPriceChange(p, oldPrice) : (p.priceSLE > oldPrice ? (delete p.wasPriceSLE, delete p.wasPriceUSD, false) : false);
   if (b.stock != null) p.stock = Math.max(0, parseInt(b.stock, 10) || 0);
   if (b.active != null) p.active = !!b.active;
   if (b.featured != null) p.featured = !!b.featured;
@@ -983,6 +1061,8 @@ app.put('/api/admin/products/:id', (req, res) => {
   if (b.unit != null) Object.assign(p, cleanUnit(b.unit, b.unitQty));
   p.updatedById = req.user.id; p.updatedByName = req.user.name; p.updatedAt = new Date().toISOString();
   logAudit(req, 'product.update', p.id);
+  applyRate();
+  if (dropped) notifyDeal(p);
   save();
   res.json(p);
 });
@@ -1084,7 +1164,13 @@ app.put('/api/admin/orders/:id', (req, res) => {
   if (status === 'shipped') setEta(o, (req.body || {}).eta, req.user.name);
   o.status = status;
   o.updatedAt = nowIso;
-  if (changed) emailStatus(o, status);
+  if (changed) {
+    if (status === 'delivered') {
+      // app notification first; the email only follows after 24 hours if they have not pressed Received
+      o.deliveredAt = nowIso;
+      notifyUser(o.userId, { type: 'delivered', orderId: o.id, title: 'Your order has arrived 📦', body: `Order ${o.id} was marked as delivered. Please tap Received to confirm you have it.`, link: '#/order/' + o.id });
+    } else emailStatus(o, status);
+  }
   save();
   res.json(o);
 });

@@ -10,7 +10,7 @@ import { Badge, Button, Card, Empty, ErrorBox, Loading, Page } from '../componen
 
 export default function Orders() {
   const router = useRouter();
-  const { user, fmt } = useApp();
+  const { user, fmt, toast } = useApp();
   const { data, error, loading, refreshing, refresh, reload } = useLoad(
     () => (user ? api('/api/orders') : Promise.resolve([])), [user?.id]
   );
@@ -45,6 +45,14 @@ export default function Orders() {
                 <Text style={{ fontWeight: '900', color: C.brandD, fontSize: 16 }}>{fmt(o.totalUSD, o.exchangeRate)}</Text>
               </View>
             </View>
+            {o.status === 'delivered' ? (
+              o.receivedAt
+                ? <Text style={{ color: C.ok, fontWeight: '800', marginTop: 10 }}>Received ✓</Text>
+                : <Button title="✓ Received" small style={{ marginTop: 10 }} onPress={async () => {
+                    try { await api('/api/orders/' + o.id + '/received', { method: 'POST', body: {} }); toast('Thanks! Marked as received ✅'); reload(); }
+                    catch (e) { toast(e.message); }
+                  }} />
+            ) : null}
           </Card>
         ))}
       </View>

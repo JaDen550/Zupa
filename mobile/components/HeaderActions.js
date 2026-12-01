@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { api } from '../lib/api';
 import { useApp } from '../context/AppContext';
 import { C } from '../lib/theme';
 
@@ -9,6 +10,13 @@ import { C } from '../lib/theme';
 export default function HeaderActions({ light = false }) {
   const router = useRouter();
   const { cartCount, user } = useApp();
+  const [unread, setUnread] = useState(0);
+  const refreshUnread = useCallback(async () => {
+    if (!user || user.role === 'admin') { setUnread(0); return; }
+    try { const r = await api('/api/notifications'); setUnread(r.unread || 0); } catch { /* offline: keep the old number */ }
+  }, [user?.id]);
+  useFocusEffect(useCallback(() => { refreshUnread(); }, [refreshUnread]));
+  useEffect(() => { const t = setInterval(refreshUnread, 60000); return () => clearInterval(t); }, [refreshUnread]);
   if (user && user.role === 'admin') return null; // admins oversee the store, they do not shop
   const color = light ? '#fff' : C.ink;
   const Btn = ({ icon, label, href, badge }) => (
@@ -24,6 +32,7 @@ export default function HeaderActions({ light = false }) {
   );
   return (
     <View style={{ flexDirection: 'row', gap: 8, marginRight: 12 }}>
+      {user ? <Btn icon="notifications-outline" label="Notifications" href="/notifications" badge={unread} /> : null}
       <Btn icon="receipt-outline" label="My orders" href="/orders" />
       <Btn icon="cart-outline" label="Cart" href="/cart" badge={cartCount} />
     </View>

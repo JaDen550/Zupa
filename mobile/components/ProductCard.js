@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { useApp } from '../context/AppContext';
 import { imageUrl } from '../lib/api';
 import { C, R, shadow } from '../lib/theme';
-import { unitNote } from '../lib/format';
+import { dealPct, unitNote } from '../lib/format';
 
 export default function ProductCard({ p, width }) {
   const router = useRouter();
@@ -40,7 +40,9 @@ export default function ProductCard({ p, width }) {
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 6 }}>
           <View style={{ flexShrink: 1 }}>
             <Text style={{ fontWeight: '800', color: C.brandD, fontSize: 15 }}>{fmt(p.priceUSD)}{p.unit ? <Text style={{ fontSize: 11, fontWeight: '600', color: C.muted }}> / {p.unit}</Text> : null}</Text>
-            <Text style={{ fontSize: 11, color: C.muted }}>{fmt2(p.priceUSD)}</Text>
+            {p.wasPriceUSD > p.priceUSD
+              ? <Text style={{ fontSize: 11.5, color: C.muted }}><Text style={{ textDecorationLine: 'line-through' }}>{fmt(p.wasPriceUSD)}</Text>  <Text style={{ color: '#dc2626', fontWeight: '800' }}>-{dealPct(p)}%</Text></Text>
+              : <Text style={{ fontSize: 11, color: C.muted }}>{fmt2(p.priceUSD)}</Text>}
           </View>
           <Pressable
             disabled={out}

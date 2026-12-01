@@ -5,7 +5,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useApp } from '../../context/AppContext';
 import { api, imageUrl } from '../../lib/api';
 import { useLoad } from '../../lib/hooks';
-import { stars, fmtDay } from '../../lib/format';
+import { dealPct, stars, fmtDay } from '../../lib/format';
 import { C, R } from '../../lib/theme';
 import { Button, Card, ErrorBox, Field, Loading, Page, Section, Stepper } from '../../components/ui';
 
@@ -68,6 +68,12 @@ export default function ProductScreen() {
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 10 }}>
             <Text style={{ fontSize: 28, fontWeight: '900', color: C.brandD }}>{fmt(p.priceUSD)}</Text>
+            {p.wasPriceUSD > p.priceUSD ? (
+              <Text style={{ fontSize: 14, color: C.muted, marginTop: 2 }}>
+                <Text style={{ textDecorationLine: 'line-through' }}>{fmt(p.wasPriceUSD)}</Text>{'  '}
+                <Text style={{ color: '#fff', backgroundColor: '#dc2626', fontWeight: '800', overflow: 'hidden' }}> -{dealPct(p)}% </Text>
+              </Text>
+            ) : null}
             {p.unit ? <Text style={{ color: C.muted, fontSize: 15, fontWeight: '600' }}>per {p.unit}</Text> : null}
             <Text style={{ color: C.muted, fontSize: 15 }}>{fmt2(p.priceUSD)}</Text>
           </View>

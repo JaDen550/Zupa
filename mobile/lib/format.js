@@ -28,3 +28,14 @@ export const stars = (r) => '★'.repeat(Math.round(r)) + '☆'.repeat(5 - Math.
 
 // Products sold in bundles / packs / cartons: "Bundle of 100".
 export const unitNote = (x) => (x && x.unit ? x.unit.charAt(0).toUpperCase() + x.unit.slice(1) + ' of ' + (x.unitQty || 1) : '');
+
+// Percentage off when a product was marked down (the server keeps the old price in wasPriceUSD).
+export function dealPct(p) {
+  return p && p.wasPriceUSD > p.priceUSD ? Math.round(((p.wasPriceUSD - p.priceUSD) / p.wasPriceUSD) * 100) : 0;
+}
+export function timeAgo(iso) {
+  const s = Math.max(1, Math.round((Date.now() - new Date(iso)) / 1000));
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min ago';
+  if (s < 86400) return Math.round(s / 3600) + ' h ago';
+  return Math.round(s / 86400) + ' d ago';
+}

@@ -39,6 +39,7 @@ export default function Account() {
   const [pPhone, setPPhone] = useState(user?.phone || '');
   const [pCity, setPCity] = useState(user?.city || '');
   const [pAvatar, setPAvatar] = useState(user?.avatar || '');
+  const [pDeals, setPDeals] = useState(user?.notifyDeals !== false);
   const [busy, setBusy] = useState(false);
   const closeSheet = () => { setSheet(null); setPw1(''); setPw2(''); };
   const run = async (fn, okMsg) => {
@@ -51,7 +52,7 @@ export default function Account() {
     run(() => api('/api/auth/change-password', { method: 'POST', body: { current: pw1, next: pw2 } }), 'Password updated ✅');
   };
   const saveProfile = () => run(async () => {
-    const r = await api('/api/auth/profile', { method: 'PUT', body: { name: pName, phone: pPhone, city: pCity, avatar: pAvatar } });
+    const r = await api('/api/auth/profile', { method: 'PUT', body: { name: pName, phone: pPhone, city: pCity, avatar: pAvatar, notifyDeals: pDeals } });
     setUser(r.user);
   }, 'Profile updated ✅');
   const deleteAccount = () => run(async () => {
@@ -118,7 +119,7 @@ export default function Account() {
 
         {user ? (
           <Card style={{ paddingVertical: 4 }}>
-            <Item icon="person-outline" label="Edit profile" onPress={() => { setPName(user.name || ''); setPPhone(user.phone || ''); setPCity(user.city || ''); setPAvatar(user.avatar || ''); setSheet('profile'); }} />
+            <Item icon="person-outline" label="Edit profile" onPress={() => { setPName(user.name || ''); setPPhone(user.phone || ''); setPCity(user.city || ''); setPAvatar(user.avatar || ''); setPDeals(user.notifyDeals !== false); setSheet('profile'); }} />
             <Item icon="key-outline" label="Change password" onPress={() => setSheet('password')} />
             <Item icon="shield-checkmark-outline" label="Sign out of other devices" onPress={signOutOthers} />
             {!isAdmin ? <Item icon="trash-outline" label="Delete my account" color={C.red} onPress={() => setSheet('delete')} /> : null}
@@ -140,6 +141,10 @@ export default function Account() {
         <Field label="Full name" value={pName} onChangeText={setPName} autoCapitalize="words" />
         <Field label="Phone" value={pPhone} onChangeText={setPPhone} keyboardType="phone-pad" />
         <Field label="City" value={pCity} onChangeText={setPCity} autoCapitalize="words" />
+        <Pressable onPress={() => setPDeals(!pDeals)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <Ionicons name={pDeals ? 'checkbox' : 'square-outline'} size={24} color={C.brand} />
+          <Text style={{ flex: 1, color: C.ink2 }}>Tell me when products I bought or looked at go on sale</Text>
+        </Pressable>
         <Button title="Save changes" onPress={saveProfile} loading={busy} />
       </Sheet>
       <Sheet visible={sheet === 'password'} title="Change password" onClose={closeSheet}>

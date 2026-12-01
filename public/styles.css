@@ -44,6 +44,17 @@ input,select,textarea{font-family:inherit;font-size:14.5px;color:var(--ink)}
 .currency-toggle .cur-opt.on{background:var(--brand);color:#fff}
 .cur-slash{color:var(--line);font-weight:400}
 .icon-btn{position:relative;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:#fff;border:1.5px solid var(--line);font-size:16px;color:var(--ink)}
+.price-was{font-size:13px;font-weight:600;color:var(--muted);text-decoration:line-through;margin-left:6px}
+.deal-badge{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;font-weight:800;vertical-align:middle}
+.recv-box{margin:16px auto 0;max-width:520px;text-align:left;padding:16px 18px;border-radius:14px;background:var(--brand-l);border:1.5px solid var(--brand)}
+.recv-box.done{background:#ecfdf5;border-color:#34d399}
+.recv-box b{display:block;margin-bottom:4px}
+.n-item{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:12px;border:1px solid var(--line);margin-bottom:8px;cursor:pointer;background:#fff;text-align:left;width:100%;font:inherit;color:inherit}
+.n-item.unread{background:var(--brand-l);border-color:var(--brand)}
+.n-item .n-ico{font-size:22px;line-height:1}
+.n-item b{display:block;font-size:14.5px}
+.n-item span.n-body{display:block;font-size:13px;color:var(--ink-2);margin-top:2px;line-height:1.45}
+.n-item small{display:block;color:var(--muted);font-size:11.5px;margin-top:4px}
 .icon-btn:hover{border-color:var(--brand);background:var(--brand-l)}
 .badge{position:absolute;top:-5px;right:-5px;background:var(--gold);color:#4a3200;font-size:11px;font-weight:800;min-width:19px;height:19px;border-radius:99px;display:flex;align-items:center;justify-content:center;padding:0 4px;border:2px solid #fff}
 .user-btn{display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:8px 14px;font-weight:600;font-size:14px;max-width:170px}

@@ -140,8 +140,15 @@ function orderStatusEmail(o, name, kind) {
   const text = `Hi ${name || 'there'},\n\n${T.msg}\n\n${b.text}\n\nZUPA - Your everyday shopping destination.`;
   return { subject: T.subject, text, html: wrap(`<h3 style="margin:0 0 6px">${esc(T.head)}</h3><p>Hi ${esc(name || 'there')},</p><p>${esc(T.msg)}</p>${b.html}`) };
 }
+function receiveReminderEmail(o, name) {
+  const link = `${siteUrl()}/#/order/${encodeURIComponent(o.id)}`;
+  const subject = `Did your ZUPA order ${o.id} arrive?`;
+  const text = `Hi ${name || 'there'},\n\nYour order ${o.id} was delivered yesterday. Please open your order and tap "Received" so we know it reached you safely:\n${link}\n\nIf something is wrong with your order, reply to this email and we will help.\n\nZUPA - Your everyday shopping destination.`;
+  const html = wrap(`<h3 style="margin:0 0 6px">Did your order arrive?</h3><p>Hi ${esc(name || 'there')},</p><p>Your order <b>${esc(o.id)}</b> was delivered yesterday. Please tap the button below and press <b>Received</b> so we know it reached you safely.</p><p style="margin:18px 0"><a href="${esc(link)}" style="background:#e8590c;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:700;display:inline-block">Open my order</a></p><p style="color:#666;font-size:13px">If something is wrong with your order, reply to this email and we will help.</p>`);
+  return { subject, text, html };
+}
 function testEmail() {
   return { subject: 'ZUPA test email', text: 'This is a test. Order alerts will arrive at this address.', html: wrap('<p>This is a test. Order alerts will arrive at this address. ✅</p>') };
 }
 
-module.exports = { configured, sendMail, resetEmail, parseFrom, newOrderAlert, paymentSubmittedAlert, orderConfirmation, orderStatusEmail, testEmail };
+module.exports = { configured, sendMail, resetEmail, parseFrom, newOrderAlert, paymentSubmittedAlert, orderConfirmation, orderStatusEmail, receiveReminderEmail, testEmail };

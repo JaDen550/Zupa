@@ -84,6 +84,24 @@ export default function OrderScreen() {
               <Text style={{ color: C.muted }}>Placed {fmtDate(o.createdAt)}</Text>
               <Badge status={o.status} />
             </View>
+            {o.status === 'delivered' ? (
+              o.receivedAt ? (
+                <View style={{ marginTop: 12, padding: 12, borderRadius: R.m, backgroundColor: '#ecfdf5', borderWidth: 1, borderColor: '#34d399' }}>
+                  <Text style={{ fontWeight: '800', color: C.ink }}>✅ Received</Text>
+                  <Text style={{ color: C.ink2, marginTop: 2 }}>You confirmed on {fmtDate(o.receivedAt)}. Enjoy!</Text>
+                </View>
+              ) : (
+                <View style={{ marginTop: 12, padding: 12, borderRadius: R.m, backgroundColor: C.brandL, borderWidth: 1, borderColor: C.brand }}>
+                  <Text style={{ fontWeight: '800', color: C.ink }}>📦 Did your order arrive?</Text>
+                  <Text style={{ color: C.ink2, marginTop: 2, marginBottom: 10 }}>Tap Received so we know it reached you safely.</Text>
+                  <Button title="✓ I received my order" loading={busy} onPress={async () => {
+                    setBusy(true);
+                    try { await api('/api/orders/' + o.id + '/received', { method: 'POST', body: {} }); toast('Thanks! Marked as received ✅'); reload(); }
+                    catch (e) { toast(e.message); } finally { setBusy(false); }
+                  }} />
+                </View>
+              )
+            ) : null}
             {cancelled ? (
               <Text style={{ color: C.red, fontWeight: '700', marginTop: 12 }}>This order was cancelled.</Text>
             ) : (

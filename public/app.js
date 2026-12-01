@@ -98,6 +98,12 @@ function stars(r) {
   const v = Math.round(r || 0);
   return '<span class="stars">' + '★'.repeat(v) + '<span class="off">' + '★'.repeat(5 - v) + '</span></span>';
 }
+// Current price, with the old price crossed out and a -% badge when the item is on sale.
+function priceHtml(p) {
+  if (!(p.wasPriceUSD > p.priceUSD)) return money(p.priceUSD);
+  const pct = Math.round(((p.wasPriceUSD - p.priceUSD) / p.wasPriceUSD) * 100);
+  return `${money(p.priceUSD)}<span class="price-was">${money(p.wasPriceUSD)}</span><span class="deal-badge">-${pct}%</span>`;
+}
 function pill(status) { return `<span class="pill ${esc(status)}">${esc(String(status).replace(/_/g, ' '))}</span>`; }
 
 /* ---------- toast / modal ---------- */
@@ -166,7 +172,46 @@ function syncHeader() {
   $('#userLabel').textContent = state.user ? state.user.name.split(' ')[0] : 'Sign in';
   $('#adminNav').hidden = !(state.user && state.user.role === 'admin');
   updateBadges();
+  const bell = $('#bellBtn'); if (bell) bell.hidden = !state.user || isAdmin();
+  if (state.user && !isAdmin()) loadNotifs(); else { const bb = $('#bellBadge'); if (bb) bb.hidden = true; }
 }
+
+/* ---------- notifications (bell) ---------- */
+let notifCache = { unread: 0, items: [] }, notifTimer = null;
+async function loadNotifs() {
+  if (!state.user || isAdmin()) return;
+  try {
+    notifCache = await api('/api/notifications');
+    const bb = $('#bellBadge'); if (bb) { bb.hidden = !notifCache.unread; bb.textContent = notifCache.unread; }
+  } catch { /* offline or signed out: keep the old badge */ }
+  if (!notifTimer) notifTimer = setInterval(() => { if (document.visibilityState === 'visible') loadNotifs(); }, 60000);
+}
+function ago(iso) {
+  const s = Math.max(1, Math.round((Date.now() - new Date(iso)) / 1000));
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min ago';
+  if (s < 86400) return Math.round(s / 3600) + ' h ago';
+  return Math.round(s / 86400) + ' d ago';
+}
+async function openNotifs() {
+  await loadNotifs();
+  const items = notifCache.items;
+  const m = openModal(`
+    <div class="modal-head"><h3>Notifications</h3><button class="modal-x">✕</button></div>
+    <div class="modal-body">
+      ${items.length ? `<div style="text-align:right;margin-bottom:8px"><button class="btn ghost sm" id="nAll">Mark all as read</button></div>` : ''}
+      ${items.length ? items.map(n => `<button class="n-item ${n.readAt ? '' : 'unread'}" data-n="${esc(n.id)}" data-link="${esc(n.link || '')}">
+        <span class="n-ico">${n.type === 'deal' ? '🏷️' : '📦'}</span>
+        <span><b>${esc(n.title)}</b><span class="n-body">${esc(n.body)}</span><small>${ago(n.createdAt)}</small></span></button>`).join('')
+        : '<div class="empty-state" style="padding:24px 0"><div class="big">🔔</div><h3>Nothing new</h3><p>Order updates and deals on products you like will show up here.</p></div>'}
+    </div>`);
+  $$('[data-n]', m).forEach(b => b.addEventListener('click', async () => {
+    try { await api('/api/notifications/read', { method: 'POST', body: { id: b.dataset.n } }); } catch { /* still go */ }
+    closeModal(); loadNotifs(); if (b.dataset.link) go(b.dataset.link);
+  }));
+  const all = $('#nAll', m);
+  if (all) all.addEventListener('click', async () => { await api('/api/notifications/read', { method: 'POST', body: {} }); closeModal(); loadNotifs(); });
+}
+document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#bellBtn')) openNotifs(); });
 
 /* ---------- cart helpers ---------- */
 const SIZE_NAMES = { XS: 'Extra small', S: 'Small', M: 'Medium', L: 'Large', XL: 'Extra large', XXL: '2X large', XXXL: '3X large' };
@@ -243,7 +288,7 @@ function pCard(p) {
       <div class="rate">${stars(p.rating)} <span>${p.rating ? p.rating.toFixed(1) : 'New'}${p.reviewCount ? ' (' + p.reviewCount + ')' : ''}</span></div>
       ${unitOf(p) ? `<div class="unit-tag">📦 ${esc(unitNote(p))}</div>` : ''}
       <div class="price-row">
-        <div class="price">${money(p.priceUSD)}${unitOf(p) ? `<small class="per">per ${esc(p.unit)}</small>` : ''}</div>
+        <div class="price">${priceHtml(p)}${unitOf(p) ? `<small class="per">per ${esc(p.unit)}</small>` : ''}</div>
         <button class="add-btn" data-add="${esc(p.id)}" ${out ? 'disabled' : ''} title="${hasSizes(p) ? 'Choose size' : 'Add to cart'}">+</button>
       </div>
       ${out ? '<div class="stock-out">Out of stock</div>' : p.stock <= 5 ? `<div class="stock-low">Only ${p.stock} left</div>` : ''}
@@ -429,7 +474,7 @@ async function renderProduct(app, id) {
         <span class="cat">${esc(p.category)}</span>
         <h1>${esc(p.name)}</h1>
         <div class="pd-rate">${stars(p.rating)} <b>${p.rating ? p.rating.toFixed(1) : 'No rating'}</b> · ${p.reviewCount} review${p.reviewCount === 1 ? '' : 's'}</div>
-        <div class="pd-price">${money(p.priceUSD)}${unitOf(p) ? ` <small class="per">per ${esc(p.unit)}</small>` : ''}</div>
+        <div class="pd-price">${priceHtml(p)}${unitOf(p) ? ` <small class="per">per ${esc(p.unit)}</small>` : ''}</div>
         ${unitOf(p) ? `<div class="unit-box">📦 <b>Sold per ${esc(p.unit)}</b> · 1 ${esc(p.unit)} = ${p.unitQty || 1} pieces. You are buying the whole ${esc(p.unit)}, not single pieces.</div>` : ''}
         <div style="font-size:13px;color:var(--muted)">Incl. all taxes${state.settings.freeShippingOverUSD > 0 ? ` · ${money(state.settings.freeShippingOverUSD)}+ order = free delivery in ${esc(zonesOf()[0].name)}` : ''}</div>
         <p class="pd-desc">${esc(p.description)}</p>
@@ -887,11 +932,16 @@ async function renderOrders(app) {
         </div>
         <div>${pill(o.status)} <span style="margin-left:6px">${pill(o.paymentStatus)}</span></div>
         <div class="o-total">${money(o.totalUSD, o.exchangeRate)}</div>
-        <div class="btn ghost sm">View →</div>
+        ${o.status === 'delivered' && !o.receivedAt ? `<button class="btn sm" data-recv="${esc(o.id)}">✓ Received</button>` : o.receivedAt ? '<div class="btn ghost sm" style="color:var(--ok)">Received ✓</div>' : '<div class="btn ghost sm">View →</div>'}
       </a>`).join('')
       : `<div class="empty-state"><div class="big">📦</div><h3>No orders yet</h3><p>When you place an order it will show up here.</p><a class="btn" href="#/shop">Start shopping</a></div>`}
   </div>`;
   guardImages(app);
+  $$('[data-recv]', app).forEach(b => b.addEventListener('click', async (e) => {
+    e.preventDefault(); e.stopPropagation(); b.disabled = true;
+    try { await api('/api/orders/' + encodeURIComponent(b.dataset.recv) + '/received', { method: 'POST', body: {} }); toast('Thanks! Marked as received ✅'); loadNotifs(); renderOrders(app); }
+    catch (err) { toast(err.message); b.disabled = false; }
+  }));
 }
 
 async function renderOrder(app, id) {
@@ -935,6 +985,9 @@ async function renderOrder(app, id) {
       <p>${cancelled ? 'This order was cancelled by the store.' : `Thanks ${esc(o.address.fullName.split(' ')[0])} — we'll keep you posted at every step.`}</p>
       <div class="o-id-big">#${esc(o.id)}</div>
       <div style="margin-top:14px">${pill(o.status)} ${pill(o.paymentStatus)}</div>
+      ${o.status === 'delivered' ? (o.receivedAt
+        ? `<div class="recv-box done"><b>✅ Received</b><span style="font-size:14px">You confirmed on ${fmtDate(o.receivedAt)}. Enjoy! If you love it, leave a review on the product page.</span></div>`
+        : `<div class="recv-box"><b>📦 Did your order arrive?</b><span style="font-size:14px;display:block;margin-bottom:12px">Tap Received so we know it reached you safely. If something is wrong, contact us instead.</span><button class="btn" id="recvBtn">✓ I received my order</button></div>`) : ''}
       ${cancelled && o.refund ? `<div class="panel" style="margin:16px auto 0;max-width:520px;text-align:left;border-left:4px solid var(--brand)"><b>${o.refund.status === 'sent' ? 'Refund sent' : 'Refund within 3 working days'}</b><div style="font-size:14px;margin-top:6px;line-height:1.6">${o.refund.status === 'sent'
         ? `We sent <b>${money(o.refund.amountUSD, o.refund.exchangeRate)}</b> to ${esc(o.refund.to)} on ${fmtDate(o.refund.sentAt)}${o.refund.sentRef ? ' (transaction ID ' + esc(o.refund.sentRef) + ')' : ''}.`
         : `We will refund <b>${money(o.refund.amountUSD, o.refund.exchangeRate)}</b> by <b>${fmtDay(o.refund.due)}</b>, the same way you paid: to ${esc(o.refund.to)}.`}</div></div>` : ''}
@@ -1024,6 +1077,12 @@ async function renderOrder(app, id) {
     </div>
   </div>`;
 
+  const rb = $('#recvBtn', app);
+  if (rb) rb.addEventListener('click', async () => {
+    rb.disabled = true;
+    try { await api('/api/orders/' + encodeURIComponent(o.id) + '/received', { method: 'POST', body: {} }); toast('Thanks! Marked as received ✅'); loadNotifs(); renderOrder(app, id); }
+    catch (err) { toast(err.message); rb.disabled = false; }
+  });
   $$('[data-newm]', app).forEach(b => b.addEventListener('click', async () => {
     b.disabled = true;
     try {
@@ -1714,7 +1773,7 @@ async function adminOrders(c) {
               <td>${o.items.reduce((s, i) => s + i.qty, 0)}</td>
               <td><b>${money(o.totalUSD, o.exchangeRate)}</b></td>
               <td>${pill(o.paymentStatus)}<br><span style="font-size:12px;color:var(--muted)">${METHOD[o.paymentMethod] ? METHOD[o.paymentMethod].icon + ' ' + METHOD[o.paymentMethod].label : ''}</span></td>
-              <td>${pill(o.status)}${o.refund ? `<br><span style="font-size:12px;color:${o.refund.status === 'sent' ? 'var(--ok)' : 'var(--danger, #c92a2a)'};font-weight:700">${o.refund.status === 'sent' ? 'Refund sent' : 'Refund due ' + fmtDay(o.refund.due)}</span><br><span style="font-size:12px;color:var(--muted)">to ${esc(o.refund.to)}</span>` : ''}</td>
+              <td>${pill(o.status)}${o.status === 'delivered' ? `<br><span style="font-size:12px;font-weight:700;color:${o.receivedAt ? 'var(--ok)' : 'var(--muted)'}">${o.receivedAt ? 'Received ✓' : 'Awaiting customer confirmation'}</span>` : ''}${o.refund ? `<br><span style="font-size:12px;color:${o.refund.status === 'sent' ? 'var(--ok)' : 'var(--danger, #c92a2a)'};font-weight:700">${o.refund.status === 'sent' ? 'Refund sent' : 'Refund due ' + fmtDay(o.refund.due)}</span><br><span style="font-size:12px;color:var(--muted)">to ${esc(o.refund.to)}</span>` : ''}</td>
               <td><div class="actions">
                 ${o.refund && o.refund.status === 'pending' ? `<button class="btn gold sm" data-refund="${esc(o.id)}">Mark refund sent</button>` : ''}
                 ${pending ? `<button class="btn gold sm" data-verify="${esc(o.id)}">Verify payment</button>` : ''}
@@ -2343,6 +2402,7 @@ function editProfileDialog() {
       <div class="field"><label>Email</label><input value="${esc(u.email)}" disabled><div class="hint">Email cannot be changed.</div></div>
       <div class="field"><label>Phone</label><input id="epPhone" type="tel" value="${esc(u.phone || '')}" autocomplete="tel"></div>
       <div class="field"><label>City</label><input id="epCity" value="${esc(u.city || '')}"></div>
+      <label style="display:flex;gap:10px;align-items:flex-start;margin:4px 0 14px;font-size:14px;cursor:pointer"><input type="checkbox" id="epDeals" ${u.notifyDeals === false ? '' : 'checked'} style="margin-top:3px"><span>Tell me when products I bought or looked at go on sale</span></label>
       <button class="btn block" id="epSave">Save changes</button>
     </div>`);
   let pickedAv = u.avatar || '';
@@ -2352,7 +2412,7 @@ function editProfileDialog() {
   }));
   $('#epSave', m).addEventListener('click', async () => {
     try {
-      const { user } = await api('/api/auth/profile', { method: 'PUT', body: { name: $('#epName', m).value, phone: $('#epPhone', m).value, city: $('#epCity', m).value, avatar: pickedAv } });
+      const { user } = await api('/api/auth/profile', { method: 'PUT', body: { name: $('#epName', m).value, phone: $('#epPhone', m).value, city: $('#epCity', m).value, avatar: pickedAv, notifyDeals: $('#epDeals', m).checked } });
       state.user = user; syncHeader(); closeModal(); toast('Profile updated ✅');
     } catch (e) { $('#epErr', m).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; }
   });
