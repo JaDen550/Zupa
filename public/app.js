@@ -172,8 +172,42 @@ function syncHeader() {
   $('#userLabel').textContent = state.user ? state.user.name.split(' ')[0] : 'Sign in';
   $('#adminNav').hidden = !(state.user && state.user.role === 'admin');
   updateBadges();
+  if (typeof syncBeta === 'function' && state.settings) syncBeta();
   const bell = $('#bellBtn'); if (bell) bell.hidden = !state.user || isAdmin();
   if (state.user && !isAdmin()) loadNotifs(); else { const bb = $('#bellBadge'); if (bb) bb.hidden = true; }
+}
+
+/* ---------- beta tag + feedback button ---------- */
+function syncBeta() {
+  const on = state.settings.beta !== false && !(state.user && state.user.role === 'admin');
+  const tag = $('#betaTag'); if (tag) tag.hidden = state.settings.beta === false;
+  let fab = $('#fbFab');
+  if (!fab) {
+    fab = document.createElement('button'); fab.id = 'fbFab'; fab.className = 'fb-fab'; fab.type = 'button';
+    fab.innerHTML = '💬 Feedback'; fab.addEventListener('click', openFeedback); document.body.appendChild(fab);
+  }
+  fab.hidden = !on;
+}
+function openFeedback() {
+  let kind = 'idea';
+  const m = openModal(`
+    <div class="modal-head"><h3>Tell us what you think</h3><button class="modal-x">✕</button></div>
+    <div class="modal-body">
+      <p style="margin-top:0;color:var(--muted);font-size:14px">ZUPA is in beta. Your feedback shapes the store. Thank you!</p>
+      <div class="fb-kinds">${Object.entries(FB_KIND).map(([k, v]) => `<button type="button" class="fb-kind ${k === kind ? 'on' : ''}" data-k="${k}">${v}</button>`).join('')}</div>
+      <div class="field"><label>Your message *</label><textarea id="fbMsg" rows="4" maxlength="1500" placeholder="What happened, or what would you like to see?"></textarea></div>
+      <div class="field"><label>How can we reach you? (optional)</label><input id="fbContact" maxlength="120" placeholder="Phone or email" value="${esc(state.user && state.user.email && !/@zupa\.sl$/i.test(state.user.email) ? state.user.email : '')}"></div>
+      <div id="fbErr"></div>
+      <button class="btn block" id="fbGo">Send feedback</button>
+    </div>`);
+  $$('.fb-kind', m).forEach(b => b.addEventListener('click', () => { kind = b.dataset.k; $$('.fb-kind', m).forEach(x => x.classList.toggle('on', x === b)); }));
+  $('#fbGo', m).addEventListener('click', async () => {
+    const btn = $('#fbGo', m); btn.disabled = true;
+    try {
+      await api('/api/feedback', { method: 'POST', body: { kind, message: $('#fbMsg', m).value, contact: $('#fbContact', m).value, page: location.hash || '#/', device: `${innerWidth}x${innerHeight} · ${navigator.userAgent.slice(0, 100)}` } });
+      closeModal(); toast('Thank you! Feedback sent 💛');
+    } catch (e) { $('#fbErr', m).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; btn.disabled = false; }
+  });
 }
 
 /* ---------- notifications (bell) ---------- */
@@ -330,7 +364,7 @@ async function renderHome(app) {
         </div>
         <div class="hero-stats">
           <div class="hero-stat"><b>12+</b><span>quality products</span></div>
-          <div class="hero-stat"><b>4 ways</b><span>to pay securely</span></div>
+          <div class="hero-stat"><b>Verified</b><span>every payment checked</span></div>
           <div class="hero-stat"><b>Le</b><span>prices in Leones</span></div>
         </div>
       </div>
@@ -1304,7 +1338,7 @@ function adminGate(app) {
 }
 const ADMIN_TABS = [
   ['dashboard', '📊', 'Dashboard'], ['products', '📦', 'Products'], ['orders', '🧾', 'Orders'],
-  ['payments', '💳', 'Payments'], ['customers', '👥', 'Customers'], ['coupons', '🏷️', 'Coupons'], ['admins', '🛡️', 'Admins'], ['settings', '⚙️', 'Settings']
+  ['payments', '💳', 'Payments'], ['customers', '👥', 'Customers'], ['coupons', '🏷️', 'Coupons'], ['feedback', '💬', 'Feedback'], ['admins', '🛡️', 'Admins'], ['settings', '⚙️', 'Settings']
 ];
 async function renderAdmin(app, tab) {
   if (!state.user || state.user.role !== 'admin') { adminGate(app); return; }
@@ -1328,6 +1362,7 @@ async function renderAdmin(app, tab) {
     else if (tab === 'payments') await adminPayments(c);
     else if (tab === 'customers') await adminCustomers(c);
     else if (tab === 'coupons') await adminCoupons(c);
+    else if (tab === 'feedback') await adminFeedback(c);
     else if (tab === 'admins') await adminAdmins(c);
     else if (tab === 'settings') adminSettings(c);
     else await adminDashboard(c);
@@ -1781,6 +1816,7 @@ async function adminOrders(c) {
                 ${next && (o.paymentStatus === 'paid' || next !== 'processing') ? `<button class="btn sm" data-adv="${esc(o.id)}" data-next="${next}">${next === 'processing' ? 'Start processing' : next === 'shipped' ? 'Mark shipped' : 'Mark delivered'}</button>` : ''}
                 ${canRecord ? `<button class="btn ghost sm" data-record="${esc(o.id)}">Record payment</button>` : ''}
                 ${!['delivered', 'cancelled'].includes(o.status) ? `<button class="btn danger sm" data-cancel="${esc(o.id)}">Cancel</button>` : ''}
+                ${state.user.adminRole === 'owner' && ['delivered', 'cancelled', 'awaiting_payment'].includes(o.status) ? `<button class="btn ghost sm" data-delorder="${esc(o.id)}" title="Delete this order for good">🗑 Delete</button>` : ''}
               </div></td>
             </tr>`;
   }).join('') : '<tr><td colspan="7" style="text-align:center;padding:34px;color:var(--muted)">No orders in this state.</td></tr>'}
@@ -1842,6 +1878,12 @@ async function adminOrders(c) {
         closeModal(); toast('Payment recorded & order marked paid ✅'); adminOrders(c);
       } catch (e) { $('#rpErr', m).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; btn.disabled = false; btn.textContent = 'Record payment'; }
     });
+  }));
+  $$('[data-delorder]', c).forEach(b => b.addEventListener('click', () => {
+    confirmDialog('Delete order ' + b.dataset.delorder + '?', 'It is removed for good, together with its payments. Stock goes back to the shelf if it had been reserved. This cannot be undone.', async () => {
+      try { await api('/api/admin/orders/' + b.dataset.delorder, { method: 'DELETE' }); toast('Order deleted'); adminOrders(c); }
+      catch (e) { toast(e.message); }
+    }, true);
   }));
   $$('[data-refund]', c).forEach(b => b.addEventListener('click', () => {
     const o = list.find(x => x.id === b.dataset.refund); if (!o || !o.refund) return;
@@ -1926,19 +1968,50 @@ async function adminCustomers(c) {
     <div class="section-head"><div><h2>Customers & users</h2><p>${list.length} registered accounts</p></div></div>
     <div class="table-wrap">
       <table class="dtable">
-        <thead><tr><th>Name</th><th>Contact</th><th>Role</th><th>Orders</th><th>Total spend</th><th>Joined</th></tr></thead>
+        <thead><tr><th>Name</th><th>Contact</th><th>Role</th><th>Orders</th><th>Total spend</th><th>Joined</th><th>Actions</th></tr></thead>
         <tbody>
           ${list.map(u => `<tr>
-            <td><b>${esc(u.name)}</b></td>
+            <td><b>${esc(u.name)}</b>${u.active === false ? ' <span class="tag" style="background:#fdecec;color:#c92a2a">Blocked</span>' : ''}</td>
             <td>${esc(u.email)}<br><span style="font-size:12px;color:var(--muted)">${esc(u.phone || '—')}</span></td>
             <td>${u.role === 'admin' ? '<span class="tag gold">Admin</span>' : '<span class="tag">Customer</span>'}</td>
             <td>${u.orders}</td>
             <td><b>${money(u.spendUSD)}</b></td>
             <td>${fmtDay(u.createdAt)}</td>
+            <td>${u.role === 'customer' ? `<div class="actions">
+              <button class="btn ghost sm" data-block="${esc(u.id)}" data-to="${u.active === false ? '0' : '1'}">${u.active === false ? 'Unblock' : 'Block'}</button>
+              ${state.user.adminRole === 'owner' ? `<button class="btn danger sm" data-deluser="${esc(u.id)}" data-email="${esc(u.email)}">Delete</button>` : ''}</div>` : ''}</td>
           </tr>`).join('')}
         </tbody>
       </table>
     </div>`;
+  $$('[data-block]', c).forEach(b => b.addEventListener('click', async () => {
+    try { await api('/api/admin/users/' + b.dataset.block + '/block', { method: 'PUT', body: { blocked: b.dataset.to === '1' } }); toast(b.dataset.to === '1' ? 'Customer blocked' : 'Customer unblocked'); adminCustomers(c); }
+    catch (e) { toast(e.message); }
+  }));
+  $$('[data-deluser]', c).forEach(b => b.addEventListener('click', () => {
+    confirmDialog('Delete ' + b.dataset.email + '?', 'The account is closed and personal details are erased. Past orders stay in your records as "Deleted customer". This cannot be undone.', async () => {
+      try { await api('/api/admin/users/' + b.dataset.deluser, { method: 'DELETE' }); toast('Customer deleted'); adminCustomers(c); }
+      catch (e) { toast(e.message); }
+    }, true);
+  }));
+}
+
+const FB_KIND = { bug: '🐞 Broken', idea: '💡 Idea', confusing: '😕 Confusing', love: '❤️ Love it' };
+async function adminFeedback(c) {
+  const list = await api('/api/admin/feedback');
+  const open = list.filter(f => f.status !== 'done').length;
+  c.innerHTML = `
+    <div class="section-head"><div><h2>Feedback</h2><p>${open} new · ${list.length} total — sent by testers with the Feedback button</p></div></div>
+    ${list.length ? list.map(f => `<div class="panel" style="margin-bottom:12px;${f.status === 'done' ? 'opacity:.6' : ''}">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+        <b>${FB_KIND[f.kind] || esc(f.kind)}</b><span style="font-size:12.5px;color:var(--muted)">${fmtDate(f.createdAt)}</span></div>
+      <p style="white-space:pre-wrap;margin:8px 0">${esc(f.message)}</p>
+      <div style="font-size:12.5px;color:var(--muted);line-height:1.6">${f.name ? 'From ' + esc(f.name) + ' · ' : ''}${esc(f.contact || 'no contact given')}<br>Page: ${esc(f.page || '—')}<br>Device: ${esc(f.device || '—')}</div>
+      <div class="actions" style="margin-top:10px"><button class="btn ${f.status === 'done' ? 'ghost' : ''} sm" data-fbdone="${esc(f.id)}" data-to="${f.status === 'done' ? 'new' : 'done'}">${f.status === 'done' ? 'Reopen' : '✓ Mark done'}</button>
+      <button class="btn danger sm" data-fbdel="${esc(f.id)}">Delete</button></div></div>`).join('')
+    : '<div class="empty-state"><div class="big">💬</div><h3>No feedback yet</h3><p>When testers press the Feedback button, their messages appear here (and in your email).</p></div>'}`;
+  $$('[data-fbdone]', c).forEach(b => b.addEventListener('click', async () => { await api('/api/admin/feedback/' + b.dataset.fbdone, { method: 'PUT', body: { status: b.dataset.to } }); adminFeedback(c); }));
+  $$('[data-fbdel]', c).forEach(b => b.addEventListener('click', async () => { await api('/api/admin/feedback/' + b.dataset.fbdel, { method: 'DELETE' }); adminFeedback(c); }));
 }
 
 async function adminAdmins(c) {
@@ -2052,7 +2125,7 @@ function drawPayDetails(box) {
   const dis = owner ? '' : 'disabled';
   box.innerHTML = `
     <h3>Payment details</h3>
-    <p style="font-size:13.5px;color:var(--muted);margin-bottom:14px">This is where customers are told to send their money. Check every digit: customers see exactly what you type here. A method you leave empty is not offered at checkout (cash on delivery is always offered).</p>
+    <p style="font-size:13.5px;color:var(--muted);margin-bottom:14px">This is where customers are told to send their money. Check every digit: customers see exactly what you type here. Right now customers can only pay by mobile money, so make sure your mobile money number is filled in. Bank details are kept for older orders and for when cards arrive.</p>
     ${owner ? '' : '<div class="demo-box" style="margin:0 0 14px">🔒 Only the store owner can change payment details.</div>'}
     <div class="form-row">
       <div class="field"><label>Bank name</label><input id="pdBank" value="${esc(b.bankName || '')}" placeholder="e.g. Rokel Commercial Bank" ${dis}></div>
@@ -2112,8 +2185,13 @@ function adminSettings(c) {
           <button type="button" class="btn ghost sm" id="alSave">Save</button><button type="button" class="btn ghost sm" id="alTest">Send test email</button></div>
           <div id="alMsg" class="hint" style="margin-top:6px"></div></div>
         <div class="field"><label>Categories (comma separated)</label><input id="stCats" value="${esc(s.categories.join(', '))}"></div>
+        <label style="display:flex;gap:10px;align-items:flex-start;margin:4px 0 16px;font-size:14px;cursor:pointer"><input type="checkbox" id="stBeta" ${s.beta === false ? '' : 'checked'} style="margin-top:3px"><span><b>Beta mode</b> — shows a BETA tag and a Feedback button to everyone. Turn it off when you launch.</span></label>
         <button class="btn" id="stSave">Save settings</button>
         <div id="stMsg"></div>
+        ${state.user.adminRole === 'owner' ? `<div class="divider" style="border-top:1px solid var(--line);margin:22px 0 16px"></div>
+        <h3 style="color:#c92a2a;margin:0 0 6px">Start fresh</h3>
+        <p style="font-size:13.5px;color:var(--muted);line-height:1.6;margin:0 0 10px">Before you launch, remove every test order, payment and notification. Products, stock levels and customer accounts are not changed, so check your stock under Products and delete test customers under Customers.</p>
+        <button class="btn danger" id="resetBtn">Delete all orders and payments…</button>` : ''}
       </div>
       <div class="panel">
         <h3>Currency preview</h3>
@@ -2155,6 +2233,21 @@ function adminSettings(c) {
     try { const r = await api('/api/admin/alerts/test', { method: 'POST', body: {} }); alMsg('Test email sent to ' + r.sentTo.join(', ') + '. Check your inbox (and spam).', 'ok-text'); }
     catch (e) { alMsg(e.message, 'error-text'); } finally { b.disabled = false; }
   });
+  const rst = $('#resetBtn', c);
+  if (rst) rst.addEventListener('click', () => {
+    const m = openModal(`
+      <div class="modal-head"><h3>Delete all orders and payments?</h3><button class="modal-x">✕</button></div>
+      <div class="modal-body">
+        <p style="margin-top:0">Every order, payment and notification is erased for good. Products, stock levels, customers and settings are kept. <b>This cannot be undone.</b></p>
+        <div class="field"><label>Type <b>DELETE</b> to confirm</label><input id="rsTxt" autocomplete="off"></div>
+        <div id="rsErr"></div>
+        <button class="btn danger block" id="rsGo">Delete everything</button>
+      </div>`);
+    $('#rsGo', m).addEventListener('click', async () => {
+      try { const r = await api('/api/admin/reset-test-data', { method: 'POST', body: { confirm: $('#rsTxt', m).value } }); closeModal(); toast(`Cleared ${r.orders} orders and ${r.payments} payments`); }
+      catch (e) { $('#rsErr', m).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; }
+    });
+  });
   $('#zoneAdd', c).addEventListener('click', () => { zones = readZones(); if (zones.length >= 12) { toast('Maximum 12 areas.', 'warn'); return; } zones.push({ name: '', feeSLE: '' }); drawZones(); });
   $('#stSave', c).addEventListener('click', async () => {
     const btn = $('#stSave', c); btn.disabled = true; btn.textContent = 'Saving…';
@@ -2165,10 +2258,12 @@ function adminSettings(c) {
         body: {
           storeName: $('#stName', c).value, exchangeRate: $('#stRate', c).value, freeShippingOverSLE: $('#stFree', c).value,
           deliveryZones: zones.map(z => ({ name: z.name, feeSLE: z.feeSLE })),
-          categories: $('#stCats', c).value.split(',').map(x => x.trim()).filter(Boolean)
+          categories: $('#stCats', c).value.split(',').map(x => x.trim()).filter(Boolean),
+          beta: $('#stBeta', c).checked
         }
       });
       state.settings = updated;
+      syncBeta();
       await refreshProducts();
       $('#stMsg', c).innerHTML = '<div class="ok-text" style="margin-top:12px">Settings saved — storefront prices updated live.</div>';
       toast('Settings saved');
@@ -2481,7 +2576,8 @@ async function boot() {
     shopState.category = '';
     go(shopHash());
   });
-  $('#hamburgerBtn').addEventListener('click', () => $('#mainNav').classList.toggle('open'));
+  $('#hamburgerBtn').addEventListener('click', (e) => { e.stopPropagation(); $('#mainNav').classList.toggle('open'); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.header')) $('#mainNav').classList.remove('open'); });
   $('#userBtn').addEventListener('click', accountMenu);
   $('#mainNav').addEventListener('click', () => $('#mainNav').classList.remove('open'));
 

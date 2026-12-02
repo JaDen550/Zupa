@@ -147,8 +147,15 @@ function receiveReminderEmail(o, name) {
   const html = wrap(`<h3 style="margin:0 0 6px">Did your order arrive?</h3><p>Hi ${esc(name || 'there')},</p><p>Your order <b>${esc(o.id)}</b> was delivered yesterday. Please tap the button below and press <b>Received</b> so we know it reached you safely.</p><p style="margin:18px 0"><a href="${esc(link)}" style="background:#e8590c;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:700;display:inline-block">Open my order</a></p><p style="color:#666;font-size:13px">If something is wrong with your order, reply to this email and we will help.</p>`);
   return { subject, text, html };
 }
+const KIND = { bug: '🐞 Something is broken', idea: '💡 Idea', confusing: '😕 Confusing', love: '❤️ Love it' };
+function feedbackAlert(f) {
+  const subject = `ZUPA feedback: ${KIND[f.kind] || f.kind}`;
+  const meta = [f.name && `From: ${f.name}`, f.contact && `Contact: ${f.contact}`, f.page && `Page: ${f.page}`, f.device && `Device: ${f.device}`].filter(Boolean);
+  const text = `${KIND[f.kind] || f.kind}\n\n${f.message}\n\n${meta.join('\n')}\n\nSee all feedback in Admin > Feedback.`;
+  return { subject, text, html: wrap(`<h3 style="margin:0 0 6px">${esc(KIND[f.kind] || f.kind)}</h3><p style="white-space:pre-wrap">${esc(f.message)}</p><p style="color:#666;font-size:13px">${meta.map(esc).join('<br>')}</p><p>See all feedback in <b>Admin &gt; Feedback</b>.</p>`) };
+}
 function testEmail() {
   return { subject: 'ZUPA test email', text: 'This is a test. Order alerts will arrive at this address.', html: wrap('<p>This is a test. Order alerts will arrive at this address. ✅</p>') };
 }
 
-module.exports = { configured, sendMail, resetEmail, parseFrom, newOrderAlert, paymentSubmittedAlert, orderConfirmation, orderStatusEmail, receiveReminderEmail, testEmail };
+module.exports = { configured, sendMail, resetEmail, parseFrom, newOrderAlert, paymentSubmittedAlert, orderConfirmation, orderStatusEmail, receiveReminderEmail, feedbackAlert, testEmail };

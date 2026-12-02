@@ -120,6 +120,7 @@ if (!Array.isArray(db.settings.deliveryZones) || !db.settings.deliveryZones.leng
   db.settings.deliveryZones = [{ name: 'Freetown', feeSLE: db.settings.shippingFeeSLE, freeOverSLE: db.settings.freeShippingOverSLE }];
 }
 // Free delivery is one store-wide rule: orders at or above this amount ship free everywhere (set to Le 3,500 once).
+if (db.settings.beta === undefined) db.settings.beta = true;   // shows the Beta tag and Feedback button
 if (!db.freeOverV2) { db.settings.freeShippingOverSLE = 3500; db.freeOverV2 = true; }
 if (!Array.isArray(db.settings.rateHistory)) db.settings.rateHistory = [{ at: new Date().toISOString(), rate: _r0, by: 'system' }];
 db.orders.forEach((o) => { if (!o.exchangeRate) o.exchangeRate = _r0; });
@@ -771,7 +772,7 @@ app.get('/api/admin/stats', (req, res) => {
   const completed = db.payments.filter((p) => p.status === 'completed');
   const revenueUSD = roundUSD(completed.reduce((s, p) => s + p.amountUSD, 0));
   const paidOrders = db.orders.filter((o) => ['paid', 'processing', 'shipped', 'delivered'].includes(o.status));
-  const customers = db.users.filter((u) => u.role === 'customer');
+  const customers = db.users.filter((u) => u.role === 'customer' && !u.deletedAt);
   const lowStock = db.products.filter((p) => p.stock <= 5).map((p) => ({ id: p.id, name: p.name, stock: p.stock }));
   // last 7 days revenue (completed payments by day)
   const days = [];
@@ -1272,13 +1273,111 @@ app.post('/api/admin/payments', (req, res) => {
 
 /* users admin */
 app.get('/api/admin/users', (req, res) => {
-  const list = db.users.map((u) => {
+  const list = db.users.filter((u) => !u.deletedAt).map((u) => {
     const orders = db.orders.filter((o) => o.userId === u.id);
     const spend = round2(orders.filter((o) => o.paymentStatus === 'paid').reduce((s, o) => s + o.totalUSD, 0));
     const { salt, passwordHash, reset, ...rest } = u;
     return { ...rest, orders: orders.length, spendUSD: spend };
   }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   res.json(list);
+});
+
+/* ---- clean-up tools for the owner: block / delete customers, delete test orders, start fresh ---- */
+const needOwner = (req, res, what) => { if (req.user.adminRole !== 'owner') { res.status(403).json({ error: `Only the store owner can ${what}.` }); return false; } return true; };
+const OPEN_STATES = ['awaiting_payment', 'paid', 'processing', 'shipped'];
+function restoreStock(o) {
+  if (!OPEN_STATES.includes(o.status)) return;   // cancelled orders were already put back; delivered goods have left the shelf
+  for (const i of o.items || []) { const p = db.products.find((x) => x.id === i.productId); if (p) p.stock = (p.stock || 0) + (i.qty || 0); }
+}
+function dropOrder(o) {
+  db.orders = db.orders.filter((x) => x.id !== o.id);
+  db.payments = db.payments.filter((p) => p.orderId !== o.id);
+  db.notifications = (db.notifications || []).filter((n) => n.orderId !== o.id);
+}
+app.put('/api/admin/users/:id/block', (req, res) => {
+  const u = db.users.find((x) => x.id === req.params.id && !x.deletedAt);
+  if (!u || u.role !== 'customer') return res.status(404).json({ error: 'Customer not found.' });
+  const blocked = !!(req.body || {}).blocked;
+  u.active = !blocked;
+  if (blocked) revokeUserTokens(u.id);
+  logAudit(req, blocked ? 'customer.block' : 'customer.unblock', u.email);
+  save();
+  res.json({ ok: true, active: u.active });
+});
+app.delete('/api/admin/users/:id', (req, res) => {
+  if (!needOwner(req, res, 'delete customers')) return;
+  const u = db.users.find((x) => x.id === req.params.id && !x.deletedAt);
+  if (!u || u.role !== 'customer') return res.status(404).json({ error: 'Customer not found.' });
+  if (db.orders.some((o) => o.userId === u.id && OPEN_STATES.includes(o.status))) return res.status(400).json({ error: 'This customer has orders in progress. Finish or cancel them first (or block the account instead).' });
+  const label = u.email;
+  revokeUserTokens(u.id);
+  db.notifications = (db.notifications || []).filter((n) => n.userId !== u.id);
+  u.name = 'Deleted customer'; u.email = `deleted-${u.id}@deleted.invalid`; u.phone = ''; u.city = '';
+  u.passwordHash = ''; u.salt = ''; u.deletedAt = new Date().toISOString(); u.reset = null; u.viewed = [];
+  logAudit(req, 'customer.delete', label);
+  save();
+  res.json({ ok: true });
+});
+app.delete('/api/admin/orders/:id', (req, res) => {
+  if (!needOwner(req, res, 'delete orders')) return;
+  const o = db.orders.find((x) => x.id === req.params.id);
+  if (!o) return res.status(404).json({ error: 'Order not found.' });
+  const money = db.payments.some((p) => p.orderId === o.id && ['completed', 'submitted'].includes(p.status));
+  if (o.refund && o.refund.status === 'pending') return res.status(400).json({ error: 'This order still has a refund to send. Send it first.' });
+  if (!['cancelled', 'delivered'].includes(o.status) && money) return res.status(400).json({ error: 'A payment is attached to this order. Cancel the order first (the customer is refunded), then delete it.' });
+  restoreStock(o);
+  dropOrder(o);
+  logAudit(req, 'order.delete', o.id + ' (' + o.status + ')');
+  save();
+  res.json({ ok: true });
+});
+// "Start fresh" before launch: removes every order, payment and notification. Customers, products and stock levels are left alone.
+app.post('/api/admin/reset-test-data', (req, res) => {
+  if (!needOwner(req, res, 'clear the store data')) return;
+  if (String((req.body || {}).confirm || '').trim() !== 'DELETE') return res.status(400).json({ error: 'Type DELETE to confirm.' });
+  if (db.orders.some((o) => o.refund && o.refund.status === 'pending')) return res.status(400).json({ error: 'There are refunds still to send. Send them first.' });
+  const n = { orders: db.orders.length, payments: db.payments.length };
+  db.orders = []; db.payments = []; db.notifications = []; db.searchStats = [];
+  db.products.forEach((p) => { p.views = 0; });
+  db.users.forEach((u) => { u.viewed = []; });
+  logAudit(req, 'store.reset', `${n.orders} orders, ${n.payments} payments`);
+  save();
+  res.json({ ok: true, ...n });
+});
+
+/* ---- feedback from testers ---- */
+if (!Array.isArray(db.feedback)) db.feedback = [];
+app.post('/api/feedback', (req, res) => {
+  if (limited(req, 'feedback', 6, 60 * 60000)) return res.status(429).json({ error: 'Thanks! You have sent a lot of feedback in a short time. Please try again later.' });
+  const b = req.body || {};
+  const message = String(b.message || '').trim().slice(0, 1500);
+  if (message.length < 5) return res.status(400).json({ error: 'Please tell us a little more (at least 5 characters).' });
+  const kind = ['bug', 'idea', 'confusing', 'love'].includes(b.kind) ? b.kind : 'idea';
+  const me = currentUser(req);
+  const contact = String(b.contact || (me && me.email) || '').trim().slice(0, 120);
+  const f = {
+    id: uid('F'), kind, message, contact, status: 'new', createdAt: new Date().toISOString(),
+    page: String(b.page || '').slice(0, 200), device: String(b.device || '').slice(0, 160),
+    userId: me ? me.id : null, name: me ? me.name : ''
+  };
+  db.feedback.push(f);
+  if (db.feedback.length > 500) db.feedback.splice(0, db.feedback.length - 500);
+  save();
+  notify('feedback alert', alertTargets(), () => mailer.feedbackAlert(f));
+  res.json({ ok: true });
+});
+app.get('/api/admin/feedback', (req, res) => res.json([...db.feedback].reverse()));
+app.put('/api/admin/feedback/:id', (req, res) => {
+  const f = db.feedback.find((x) => x.id === req.params.id);
+  if (!f) return res.status(404).json({ error: 'Not found.' });
+  f.status = (req.body || {}).status === 'done' ? 'done' : 'new';
+  save();
+  res.json(f);
+});
+app.delete('/api/admin/feedback/:id', (req, res) => {
+  db.feedback = db.feedback.filter((x) => x.id !== req.params.id);
+  save();
+  res.json({ ok: true });
 });
 
 /* coupons admin */
@@ -1341,6 +1440,7 @@ app.put('/api/admin/settings', (req, res) => {
     s.paymentDetails = newPay;
   }
   if (b.storeName != null) s.storeName = String(b.storeName).slice(0, 60);
+  if (b.beta != null) { s.beta = !!b.beta; logAudit(req, 'beta.' + (s.beta ? 'on' : 'off'), ''); }
   if (b.exchangeRate != null) {
     const r = parseFloat(b.exchangeRate);
     if (!(r > 0) || r > 100000) return res.status(400).json({ error: 'Enter a valid exchange rate (Le per $1).' });
