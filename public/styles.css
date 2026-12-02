@@ -46,9 +46,11 @@ input,select,textarea{font-family:inherit;font-size:14.5px;color:var(--ink)}
 .icon-btn{position:relative;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:#fff;border:1.5px solid var(--line);font-size:16px;color:var(--ink)}
 .price-was{font-size:13px;font-weight:600;color:var(--muted);text-decoration:line-through;margin-left:6px}
 .deal-badge{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;font-weight:800;vertical-align:middle}
-.recv-box{margin:16px auto 0;max-width:520px;text-align:left;padding:16px 18px;border-radius:14px;background:var(--brand-l);border:1.5px solid var(--brand)}
-.recv-box.done{background:#ecfdf5;border-color:#34d399}
-.recv-box b{display:block;margin-bottom:4px}
+.recv-box{margin:18px auto 0;max-width:520px;text-align:left;padding:16px 18px;border-radius:14px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.35);color:#fff;backdrop-filter:blur(4px)}
+.recv-box.done{background:rgba(52,211,153,.16);border-color:rgba(110,231,183,.7)}
+.recv-box b{display:block;margin-bottom:4px;color:#fff;font-size:16px}
+.recv-box span{color:rgba(255,255,255,.9)}
+.recv-box .btn{background:var(--brand);color:#fff;border-color:var(--brand)}
 .n-item{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:12px;border:1px solid var(--line);margin-bottom:8px;cursor:pointer;background:#fff;text-align:left;width:100%;font:inherit;color:inherit}
 .n-item.unread{background:var(--brand-l);border-color:var(--brand)}
 .n-item .n-ico{font-size:22px;line-height:1}
