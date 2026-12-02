@@ -642,8 +642,3 @@ small.per{font-size:13px;font-weight:600;color:var(--muted);margin-left:4px}
   .fb-fab{padding:0!important;width:42px;height:42px;border-radius:50%!important;font-size:0!important;right:10px!important;bottom:74px!important;opacity:.92}
   .fb-fab::before{content:"💬";font-size:19px}
 }
-
-.n-pop{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:300;width:min(92vw,380px);display:flex;gap:10px;align-items:flex-start;background:#1f1f1f;color:#fff;padding:12px 14px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.35);cursor:pointer;animation:npop .35s ease}
-.n-pop b{display:block;font-size:14px}.n-pop small{display:block;opacity:.8;font-size:12.5px;margin-top:2px}
-.n-pop .n-ico{font-size:22px}
-@keyframes npop{from{transform:translate(-50%,-20px);opacity:0}to{transform:translate(-50%,0);opacity:1}}

@@ -244,32 +244,9 @@ async function loadNotifs() {
   if (!state.user || isAdmin()) return;
   try {
     notifCache = await api('/api/notifications');
-    popNew(notifCache.items.filter(n => !n.readAt));
     const bb = $('#bellBadge'); if (bb) { bb.hidden = !notifCache.unread; bb.textContent = notifCache.unread; }
   } catch { /* offline or signed out: keep the old badge */ }
-  if (!notifTimer) notifTimer = setInterval(() => { if (document.visibilityState === 'visible') loadNotifs(); }, 20000);
-  if (!window._notifEv) { window._notifEv = 1; document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadNotifs(); }); window.addEventListener('focus', loadNotifs); }
-}
-/* pop-up for brand-new notifications: in-page banner + system notification when allowed */
-let seenNotifs = null;
-function notifKey() { return 'zupa_seen_' + (state.user ? state.user.id : ''); }
-function popNew(unread) {
-  const ids = unread.map(n => n.id);
-  if (seenNotifs === null) { try { seenNotifs = new Set(JSON.parse(localStorage.getItem(notifKey()) || '[]')); } catch { seenNotifs = new Set(); } }
-  const fresh = unread.filter(n => !seenNotifs.has(n.id));
-  ids.forEach(i => seenNotifs.add(i));
-  try { localStorage.setItem(notifKey(), JSON.stringify([...seenNotifs].slice(-80))); } catch { /* ignore */ }
-  fresh.slice(0, 2).forEach((n, i) => setTimeout(() => {
-    const d = document.createElement('div'); d.className = 'n-pop';
-    d.innerHTML = `<span class="n-ico">${n.type === 'deal' ? '🏷️' : '📦'}</span><span><b>${esc(n.title)}</b><small>${esc(n.body)}</small></span>`;
-    d.addEventListener('click', () => { d.remove(); if (n.link) go(n.link); else openNotifs(); });
-    document.body.appendChild(d); setTimeout(() => d.remove(), 9000);
-    try { if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') new Notification(n.title, { body: n.body, icon: '/logo.png' }); } catch { /* ignore */ }
-  }, i * 600));
-  if ('Notification' in window && Notification.permission === 'default' && !window._askedNotif) {
-    window._askedNotif = 1;
-    document.addEventListener('click', () => { try { Notification.requestPermission(); } catch { /* ignore */ } }, { once: true });
-  }
+  if (!notifTimer) notifTimer = setInterval(() => { if (document.visibilityState === 'visible') loadNotifs(); }, 60000);
 }
 function ago(iso) {
   const s = Math.max(1, Math.round((Date.now() - new Date(iso)) / 1000));
