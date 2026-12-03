@@ -64,6 +64,15 @@ async function api(path, { method = 'GET', body } = {}) {
     body: body ? JSON.stringify(body) : undefined
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && store.token && !path.startsWith('/api/auth/login') && !path.startsWith('/api/auth/register')) {
+    // The server no longer knows this sign-in (restart, expiry, signed out elsewhere): drop it and ask for a fresh one.
+    store.token = ''; state.user = null;
+    try { syncHeader(); } catch { /* header not ready */ }
+    const back = location.hash && !/^#\/(login|register)/.test(location.hash) ? location.hash.replace(/^#\/?/, '') : '';
+    toast('Your session expired. Please sign in again.', 'warn');
+    go('#/login' + (back ? '?next=' + encodeURIComponent(back) : ''));
+    throw new Error('Your session expired. Please sign in again.');
+  }
   if (!res.ok) throw new Error(data.error || 'Request failed (' + res.status + ')');
   return data;
 }
