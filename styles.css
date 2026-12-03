@@ -642,3 +642,19 @@ small.per{font-size:13px;font-weight:600;color:var(--muted);margin-left:4px}
   .fb-fab{padding:0!important;width:42px;height:42px;border-radius:50%!important;font-size:0!important;right:10px!important;bottom:74px!important;opacity:.92}
   .fb-fab::before{content:"💬";font-size:19px}
 }
+
+.n-pop{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:300;width:min(92vw,380px);display:flex;gap:10px;align-items:flex-start;background:#1f1f1f;color:#fff;padding:12px 14px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.35);cursor:pointer;animation:npop .35s ease}
+.n-pop b{display:block;font-size:14px}.n-pop small{display:block;opacity:.8;font-size:12.5px;margin-top:2px}
+.n-pop .n-ico{font-size:22px}
+@keyframes npop{from{transform:translate(-50%,-20px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+
+.lnk{color:var(--orange,#f26a00);text-decoration:none;cursor:pointer}.lnk:hover{text-decoration:underline}
+.oi-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eee}
+.oi-row img{width:46px;height:46px;border-radius:8px;object-fit:cover;background:#f3f3f3;flex:none}
+.oi-row div{flex:1;min-width:0}.oi-row small{display:block;color:var(--muted);font-size:12px}
+.oi-q{color:var(--muted);font-weight:700}.oi-t{min-width:84px;text-align:right}
+.oi-sum{display:flex;justify-content:space-between;padding:12px 0;font-size:16px}
+.oi-addr{background:#faf6f0;border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.5}
+.oh{border:1px solid #eee;border-radius:10px;margin-bottom:8px;padding:0 10px}
+.oh summary{cursor:pointer;padding:10px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.oh-t{margin-left:auto}

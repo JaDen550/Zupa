@@ -244,9 +244,32 @@ async function loadNotifs() {
   if (!state.user || isAdmin()) return;
   try {
     notifCache = await api('/api/notifications');
+    popNew(notifCache.items.filter(n => !n.readAt));
     const bb = $('#bellBadge'); if (bb) { bb.hidden = !notifCache.unread; bb.textContent = notifCache.unread; }
   } catch { /* offline or signed out: keep the old badge */ }
-  if (!notifTimer) notifTimer = setInterval(() => { if (document.visibilityState === 'visible') loadNotifs(); }, 60000);
+  if (!notifTimer) notifTimer = setInterval(() => { if (document.visibilityState === 'visible') loadNotifs(); }, 20000);
+  if (!window._notifEv) { window._notifEv = 1; document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadNotifs(); }); window.addEventListener('focus', loadNotifs); }
+}
+/* pop-up for brand-new notifications: in-page banner + system notification when allowed */
+let seenNotifs = null;
+function notifKey() { return 'zupa_seen_' + (state.user ? state.user.id : ''); }
+function popNew(unread) {
+  const ids = unread.map(n => n.id);
+  if (seenNotifs === null) { try { seenNotifs = new Set(JSON.parse(localStorage.getItem(notifKey()) || '[]')); } catch { seenNotifs = new Set(); } }
+  const fresh = unread.filter(n => !seenNotifs.has(n.id));
+  ids.forEach(i => seenNotifs.add(i));
+  try { localStorage.setItem(notifKey(), JSON.stringify([...seenNotifs].slice(-80))); } catch { /* ignore */ }
+  fresh.slice(0, 2).forEach((n, i) => setTimeout(() => {
+    const d = document.createElement('div'); d.className = 'n-pop';
+    d.innerHTML = `<span class="n-ico">${n.type === 'deal' ? '🏷️' : '📦'}</span><span><b>${esc(n.title)}</b><small>${esc(n.body)}</small></span>`;
+    d.addEventListener('click', () => { d.remove(); if (n.link) go(n.link); else openNotifs(); });
+    document.body.appendChild(d); setTimeout(() => d.remove(), 9000);
+    try { if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') new Notification(n.title, { body: n.body, icon: '/logo.png' }); } catch { /* ignore */ }
+  }, i * 600));
+  if ('Notification' in window && Notification.permission === 'default' && !window._askedNotif) {
+    window._askedNotif = 1;
+    document.addEventListener('click', () => { try { Notification.requestPermission(); } catch { /* ignore */ } }, { once: true });
+  }
 }
 function ago(iso) {
   const s = Math.max(1, Math.round((Date.now() - new Date(iso)) / 1000));
@@ -1858,6 +1881,36 @@ async function adminProducts(c) {
 }
 
 let adminOrderFilter = 'all';
+const itemLines = (o) => (o.items || []).map(i => `<div class="oi-row"><img src="${esc(i.image || '')}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(i.name)}</b><small>${i.size ? 'Size ' + esc(i.size) + ' · ' : ''}${i.unit ? esc(i.unitQty || 1) + ' ' + esc(i.unit) + ' · ' : ''}${money(i.priceUSD, o.exchangeRate)} each</small></div><span class="oi-q">× ${i.qty}</span><b class="oi-t">${money(i.priceUSD * i.qty, o.exchangeRate)}</b></div>`).join('');
+function orderDetailModal(o) {
+  const a = o.address || {};
+  openModal(`<div class="modal-head"><h3>Order #${esc(o.id)}</h3><button class="modal-x">✕</button></div>
+    <div class="modal-body">
+      <p style="margin:0 0 10px">${pill(o.status)} ${pill(o.paymentStatus)} <span style="font-size:12px;color:var(--muted)">${fmtDate(o.createdAt)}</span></p>
+      ${itemLines(o)}
+      <div class="oi-sum"><span>Total${o.shippingUSD ? '' : ' (free delivery)'}</span><b>${money(o.totalUSD, o.exchangeRate)}</b></div>
+      <div class="oi-addr"><b>Deliver to</b><br>${esc(a.fullName || '')}<br>${esc(a.line1 || '')}${a.city ? ', ' + esc(a.city) : ''}${a.zone ? ' (' + esc(a.zone) + ')' : ''}<br>📞 ${esc(a.phone || '')}</div>
+    </div>`);
+}
+function customerHistoryModal(name, email, orders) {
+  const paid = orders.filter(o => o.paymentStatus === 'paid' && o.status !== 'cancelled').reduce((s, o) => s + o.totalUSD, 0);
+  const m = openModal(`<div class="modal-head"><h3>${esc(name)}</h3><button class="modal-x">✕</button></div>
+    <div class="modal-body"><p style="color:var(--muted);margin:0 0 10px">${esc(email)} · ${orders.length} order${orders.length === 1 ? '' : 's'} · spent ${money(paid)}</p>
+    ${orders.length ? orders.map(o => `<details class="oh"><summary><b>#${esc(o.id)}</b> <span>${fmtDay(o.createdAt)}</span> ${pill(o.status)} <b class="oh-t">${money(o.totalUSD, o.exchangeRate)}</b></summary>${itemLines(o)}</details>`).join('') : '<p>No orders yet.</p>'}</div>`);
+  return m;
+}
+function bindAdminLinks(c, orders, users) {
+  const all = async () => orders || await api('/api/admin/orders');
+  $$('[data-view]', c).forEach(a => a.addEventListener('click', async (e) => {
+    e.preventDefault(); const o = (await all()).find(x => x.id === a.dataset.view); if (o) orderDetailModal(o);
+  }));
+  $$('[data-hist]', c).forEach(a => a.addEventListener('click', async (e) => {
+    e.preventDefault(); const list = (await all()).filter(x => x.userId === a.dataset.hist);
+    const u = users && users.find(x => x.id === a.dataset.hist);
+    const f = list[0] || {};
+    customerHistoryModal(u ? u.name : f.customerName || 'Customer', u ? u.email : f.customerEmail || '', list);
+  }));
+}
 async function adminOrders(c) {
   const list = await api('/api/admin/orders');
   const filtered = adminOrderFilter === 'all' ? list : list.filter(o => o.status === adminOrderFilter);
@@ -1875,9 +1928,9 @@ async function adminOrders(c) {
     const next = NEXT_STATUS[o.status];
     const canRecord = o.paymentStatus !== 'paid' && o.status !== 'cancelled' && o.status !== 'delivered';
     return `<tr>
-              <td><b>#${esc(o.id)}</b><br><span style="font-size:12px;color:var(--muted)">${fmtDate(o.createdAt)}</span></td>
-              <td>${esc(o.customerName)}<br><span style="font-size:12px;color:var(--muted)">${esc(o.customerEmail)}</span></td>
-              <td>${o.items.reduce((s, i) => s + i.qty, 0)}</td>
+              <td><a href="#" class="lnk" data-view="${esc(o.id)}"><b>#${esc(o.id)}</b></a><br><span style="font-size:12px;color:var(--muted)">${fmtDate(o.createdAt)}</span></td>
+              <td><a href="#" class="lnk" data-hist="${esc(o.userId)}">${esc(o.customerName)}</a><br><span style="font-size:12px;color:var(--muted)">${esc(o.customerEmail)}</span></td>
+              <td><a href="#" class="lnk" data-view="${esc(o.id)}">${o.items.reduce((s, i) => s + i.qty, 0)} · view</a></td>
               <td><b>${money(o.totalUSD, o.exchangeRate)}</b></td>
               <td>${pill(o.paymentStatus)}<br><span style="font-size:12px;color:var(--muted)">${METHOD[o.paymentMethod] ? METHOD[o.paymentMethod].icon + ' ' + METHOD[o.paymentMethod].label : ''}</span></td>
               <td>${pill(o.status)}${o.status === 'delivered' ? `<br><span style="font-size:12px;font-weight:700;color:${o.receivedAt ? 'var(--ok)' : 'var(--muted)'}">${o.receivedAt ? 'Received ✓' : 'Awaiting customer confirmation'}</span>` : ''}${o.refund ? `<br><span style="font-size:12px;color:${o.refund.status === 'sent' ? 'var(--ok)' : 'var(--danger, #c92a2a)'};font-weight:700">${o.refund.status === 'sent' ? 'Refund sent' : 'Refund due ' + fmtDay(o.refund.due)}</span><br><span style="font-size:12px;color:var(--muted)">to ${esc(o.refund.to)}</span>` : ''}</td>
@@ -1897,6 +1950,7 @@ async function adminOrders(c) {
     </div>`;
 
   $$('[data-of]', c).forEach(b => b.addEventListener('click', () => { adminOrderFilter = b.dataset.of; adminOrders(c); }));
+  bindAdminLinks(c, list);
   $$('[data-verify]', c).forEach(b => b.addEventListener('click', () => go('#/admin/payments')));
   const advance = async (id, status, eta) => {
     await api('/api/admin/orders/' + id, { method: 'PUT', body: { status, eta } });
@@ -2043,10 +2097,10 @@ async function adminCustomers(c) {
         <thead><tr><th>Name</th><th>Contact</th><th>Role</th><th>Orders</th><th>Total spend</th><th>Joined</th><th>Actions</th></tr></thead>
         <tbody>
           ${list.map(u => `<tr>
-            <td><b>${esc(u.name)}</b>${u.active === false ? ' <span class="tag" style="background:#fdecec;color:#c92a2a">Blocked</span>' : ''}</td>
+            <td>${u.role === 'customer' ? `<a href="#" class="lnk" data-hist="${esc(u.id)}"><b>${esc(u.name)}</b></a>` : `<b>${esc(u.name)}</b>`}${u.active === false ? ' <span class="tag" style="background:#fdecec;color:#c92a2a">Blocked</span>' : ''}</td>
             <td>${esc(u.email)}<br><span style="font-size:12px;color:var(--muted)">${esc(u.phone || '—')}</span></td>
             <td>${u.role === 'admin' ? '<span class="tag gold">Admin</span>' : '<span class="tag">Customer</span>'}</td>
-            <td>${u.orders}</td>
+            <td>${u.role === 'customer' && u.orders ? `<a href="#" class="lnk" data-hist="${esc(u.id)}">${u.orders}</a>` : u.orders}</td>
             <td><b>${money(u.spendUSD)}</b></td>
             <td>${fmtDay(u.createdAt)}</td>
             <td>${u.role === 'customer' ? `<div class="actions">
@@ -2056,6 +2110,7 @@ async function adminCustomers(c) {
         </tbody>
       </table>
     </div>`;
+  bindAdminLinks(c, null, list);
   $$('[data-block]', c).forEach(b => b.addEventListener('click', async () => {
     try { await api('/api/admin/users/' + b.dataset.block + '/block', { method: 'PUT', body: { blocked: b.dataset.to === '1' } }); toast(b.dataset.to === '1' ? 'Customer blocked' : 'Customer unblocked'); adminCustomers(c); }
     catch (e) { toast(e.message); }
