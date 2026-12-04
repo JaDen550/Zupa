@@ -140,6 +140,22 @@ function orderStatusEmail(o, name, kind) {
   const text = `Hi ${name || 'there'},\n\n${T.msg}\n\n${b.text}\n\nZUPA - Your everyday shopping destination.`;
   return { subject: T.subject, text, html: wrap(`<h3 style="margin:0 0 6px">${esc(T.head)}</h3><p>Hi ${esc(name || 'there')},</p><p>${esc(T.msg)}</p>${b.html}`) };
 }
+function itemChangeEmail(o, name, r, kind) {
+  const what = `${r.qty > 1 ? r.qty + ' × ' : ''}${r.name}${r.size ? ' (size ' + r.size + ')' : ''}`;
+  let head, msg;
+  if (kind === 'sent') {
+    head = 'Your refund has been sent';
+    msg = `We have sent ${le(r.amountUSD, r.exchangeRate)} to ${r.to}${r.sentRef ? ' (transaction ID ' + r.sentRef + ')' : ''} for the item we removed from order ${o.id}. It can take a little time to show in your account.`;
+  } else {
+    head = 'We had to change your order';
+    msg = `We are sorry: ${what} is no longer available (${String(r.reason || 'out of stock').toLowerCase()}), so we have taken it off order ${o.id}. ` +
+      (r.status === 'pending' ? `You will get ${le(r.amountUSD, r.exchangeRate)} back within 3 working days (by ${dayText(r.due)}), the same way you paid: to ${r.to}. We will email you again when it is sent. ` : 'You have not paid for it, so nothing needs to be refunded. ') +
+      'The rest of your order is still on its way to being packed.';
+  }
+  const b = orderBlock(o);
+  const subject = kind === 'sent' ? `Your ZUPA refund for order ${o.id} has been sent` : `An item was removed from your ZUPA order ${o.id}`;
+  return { subject, text: `Hi ${name || 'there'},\n\n${msg}\n\n${b.text}\n\nZUPA - Your everyday shopping destination.`, html: wrap(`<h3 style="margin:0 0 6px">${esc(head)}</h3><p>Hi ${esc(name || 'there')},</p><p>${esc(msg)}</p>${b.html}`) };
+}
 function receiveReminderEmail(o, name) {
   const link = `${siteUrl()}/#/order/${encodeURIComponent(o.id)}`;
   const subject = `Did your ZUPA order ${o.id} arrive?`;
@@ -158,4 +174,4 @@ function testEmail() {
   return { subject: 'ZUPA test email', text: 'This is a test. Order alerts will arrive at this address.', html: wrap('<p>This is a test. Order alerts will arrive at this address. ✅</p>') };
 }
 
-module.exports = { configured, sendMail, resetEmail, parseFrom, newOrderAlert, paymentSubmittedAlert, orderConfirmation, orderStatusEmail, receiveReminderEmail, feedbackAlert, testEmail };
+module.exports = { configured, sendMail, resetEmail, parseFrom, newOrderAlert, paymentSubmittedAlert, orderConfirmation, orderStatusEmail, itemChangeEmail, receiveReminderEmail, feedbackAlert, testEmail };

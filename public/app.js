@@ -64,6 +64,15 @@ async function api(path, { method = 'GET', body } = {}) {
     body: body ? JSON.stringify(body) : undefined
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && store.token && !path.startsWith('/api/auth/login') && !path.startsWith('/api/auth/register')) {
+    // The server no longer knows this sign-in (restart, expiry, signed out elsewhere): drop it and ask for a fresh one.
+    store.token = ''; state.user = null;
+    try { syncHeader(); } catch { /* header not ready */ }
+    const back = location.hash && !/^#\/(login|register)/.test(location.hash) ? location.hash.replace(/^#\/?/, '') : '';
+    toast('Your session expired. Please sign in again.', 'warn');
+    go('#/login' + (back ? '?next=' + encodeURIComponent(back) : ''));
+    throw new Error('Your session expired. Please sign in again.');
+  }
   if (!res.ok) throw new Error(data.error || 'Request failed (' + res.status + ')');
   return data;
 }
@@ -149,6 +158,7 @@ function updateBadges() {
   cb.hidden = !c; cb.textContent = c;
   const wb = $('#wishBadge'), w = store.wishlist.length;
   wb.hidden = !w; wb.textContent = w;
+  const tb = $('#tabCartBadge'); if (tb) { tb.hidden = !c; tb.textContent = c; }
 }
 const isAdmin = () => !!(state.user && state.user.role === 'admin');
 const AVATARS = [
@@ -173,8 +183,35 @@ function syncHeader() {
   $('#adminNav').hidden = !(state.user && state.user.role === 'admin');
   updateBadges();
   if (typeof syncBeta === 'function' && state.settings) syncBeta();
+  if (typeof renderTabbar === 'function') renderTabbar();
   const bell = $('#bellBtn'); if (bell) bell.hidden = !state.user || isAdmin();
   if (state.user && !isAdmin()) loadNotifs(); else { const bb = $('#bellBadge'); if (bb) bb.hidden = true; }
+}
+
+/* ---------- bottom tab bar (phones) ---------- */
+const TAB_ICONS = {
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+  cats: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  deals: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
+  cart: '<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 2-1.5L21 7H6"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'
+};
+function renderTabbar(root) {
+  const bar = $('#tabbar'); if (!bar) return;
+  root = root || (location.hash || '#/').replace(/^#\/?/, '').split(/[/?]/)[0] || 'home';
+  const tab = (key, href, icon, label, on, extra) => `<a href="${href}" class="${on ? 'on' : ''}" ${key ? `data-tab="${key}"` : ''}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TAB_ICONS[icon]}</svg><span>${label}</span>${extra || ''}</a>`;
+  const me = ['login', 'register', 'orders', 'order', 'wishlist'].includes(root);
+  if (isAdmin()) {
+    bar.innerHTML = tab('', '#/', 'home', 'Store', root === 'home') + tab('', '#/admin', 'shield', 'Admin', root === 'admin') + tab('me', '#/', 'user', 'Me', false);
+  } else {
+    const c = cartCount();
+    bar.innerHTML = tab('', '#/', 'home', 'Shop', root === 'home') + tab('', '#/categories', 'cats', 'Categories', root === 'categories' || root === 'shop')
+      + tab('', '#/deals', 'deals', 'Deals', root === 'deals') + tab('', '#/cart', 'cart', 'Cart', root === 'cart', `<i class="tb-badge" id="tabCartBadge" ${c ? '' : 'hidden'}>${c}</i>`)
+      + tab('me', '#/', 'user', 'Me', me);
+  }
+  const meBtn = bar.querySelector('[data-tab="me"]');
+  if (meBtn) meBtn.addEventListener('click', (e) => { e.preventDefault(); accountMenu(); });
 }
 
 /* ---------- beta tag + feedback button ---------- */
@@ -216,9 +253,32 @@ async function loadNotifs() {
   if (!state.user || isAdmin()) return;
   try {
     notifCache = await api('/api/notifications');
+    popNew(notifCache.items.filter(n => !n.readAt));
     const bb = $('#bellBadge'); if (bb) { bb.hidden = !notifCache.unread; bb.textContent = notifCache.unread; }
   } catch { /* offline or signed out: keep the old badge */ }
-  if (!notifTimer) notifTimer = setInterval(() => { if (document.visibilityState === 'visible') loadNotifs(); }, 60000);
+  if (!notifTimer) notifTimer = setInterval(() => { if (document.visibilityState === 'visible') loadNotifs(); }, 20000);
+  if (!window._notifEv) { window._notifEv = 1; document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadNotifs(); }); window.addEventListener('focus', loadNotifs); }
+}
+/* pop-up for brand-new notifications: in-page banner + system notification when allowed */
+let seenNotifs = null;
+function notifKey() { return 'zupa_seen_' + (state.user ? state.user.id : ''); }
+function popNew(unread) {
+  const ids = unread.map(n => n.id);
+  if (seenNotifs === null) { try { seenNotifs = new Set(JSON.parse(localStorage.getItem(notifKey()) || '[]')); } catch { seenNotifs = new Set(); } }
+  const fresh = unread.filter(n => !seenNotifs.has(n.id));
+  ids.forEach(i => seenNotifs.add(i));
+  try { localStorage.setItem(notifKey(), JSON.stringify([...seenNotifs].slice(-80))); } catch { /* ignore */ }
+  fresh.slice(0, 2).forEach((n, i) => setTimeout(() => {
+    const d = document.createElement('div'); d.className = 'n-pop';
+    d.innerHTML = `<span class="n-ico">${n.type === 'deal' ? '🏷️' : '📦'}</span><span><b>${esc(n.title)}</b><small>${esc(n.body)}</small></span>`;
+    d.addEventListener('click', () => { d.remove(); if (n.link) go(n.link); else openNotifs(); });
+    document.body.appendChild(d); setTimeout(() => d.remove(), 9000);
+    try { if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') new Notification(n.title, { body: n.body, icon: '/logo.png' }); } catch { /* ignore */ }
+  }, i * 600));
+  if ('Notification' in window && Notification.permission === 'default' && !window._askedNotif) {
+    window._askedNotif = 1;
+    document.addEventListener('click', () => { try { Notification.requestPermission(); } catch { /* ignore */ } }, { once: true });
+  }
 }
 function ago(iso) {
   const s = Math.max(1, Math.round((Date.now() - new Date(iso)) / 1000));
@@ -344,6 +404,48 @@ function bindCards(root) {
 
 /* ==================== PAGES ==================== */
 
+/* ---------- phone layout: category tabs, icon grid, deal strip (shown only on small screens) ---------- */
+const catImage = (c) => { const p = (state.products || []).find(x => x.category === c && x.image); return p ? p.image : ''; };
+const dealsList = () => (state.products || []).filter(p => p.wasPriceUSD > p.priceUSD && p.stock > 0)
+  .sort((a, b) => (b.wasPriceUSD - b.priceUSD) / b.wasPriceUSD - (a.wasPriceUSD - a.priceUSD) / a.wasPriceUSD);
+function mTabs(active, allHref) {
+  const cats = state.settings.categories || [];
+  return `<div class="m-tabs" id="mTabs"><a class="${active ? '' : 'on'}" href="${allHref}">All</a>${cats.map(c => `<a class="${active === c ? 'on' : ''}" href="#/shop?category=${encodeURIComponent(c)}">${esc(c)}</a>`).join('')}</div>`;
+}
+function mTile(p) {
+  const pct = p.wasPriceUSD > p.priceUSD ? Math.round(((p.wasPriceUSD - p.priceUSD) / p.wasPriceUSD) * 100) : 0;
+  return `<a class="m-tile" href="#/product/${esc(p.id)}"><div class="im"><img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy"></div>
+    <div class="pr">${money(p.priceUSD)}</div>${pct ? `<div class="chip">${pct}% OFF</div>` : `<div class="sub">${p.rating ? '★ ' + p.rating.toFixed(1) : 'New'}</div>`}</a>`;
+}
+function mobileHome() {
+  const cats = state.settings.categories || [];
+  const deals = dealsList();
+  const strip = (deals.length ? deals : [...state.products].filter(p => p.featured || p.rating).sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 10)).slice(0, 10);
+  return `<div class="m-only">
+    ${mTabs('', '#/')}
+    <a class="m-banner" href="#/shop"><div><b>Free delivery</b><span>on orders over ${money(freeOverUSD())}</span></div><em>Shop now ›</em></a>
+    ${cats.length ? `<div class="m-cats">${cats.map(c => { const im = catImage(c); return `<a href="#/shop?category=${encodeURIComponent(c)}"><span class="ci">${im ? `<img src="${esc(im)}" alt="" loading="lazy">` : '🛍️'}</span><span class="cn">${esc(c)}</span></a>`; }).join('')}</div>` : ''}
+    ${strip.length ? `<section class="m-deals"><div class="m-head"><h2>${deals.length ? '🔥 Super Deals' : '⭐ Top picks'}</h2><a href="#/deals">See all ›</a></div><div class="m-strip">${strip.map(mTile).join('')}</div></section>` : ''}
+  </div>`;
+}
+async function renderCategories(app) {
+  await refreshProducts();
+  const cats = state.settings.categories || [];
+  const counts = {}; state.products.forEach(p => { counts[p.category] = (counts[p.category] || 0) + 1; });
+  app.innerHTML = `<div class="container page"><div class="section-head"><div><h2>Categories</h2><p>Find what you need, fast</p></div></div>
+    <div class="m-catgrid">${cats.map(c => { const im = catImage(c); return `<a href="#/shop?category=${encodeURIComponent(c)}"><span class="ci">${im ? `<img src="${esc(im)}" alt="" loading="lazy">` : '🛍️'}</span><b>${esc(c)}</b><small>${counts[c] || 0} item${counts[c] === 1 ? '' : 's'}</small></a>`; }).join('')}</div></div>`;
+  guardImages(app);
+}
+async function renderDeals(app) {
+  await refreshProducts();
+  const deals = dealsList();
+  const more = state.products.filter(p => !deals.includes(p));
+  app.innerHTML = `<div class="container page"><div class="section-head"><div><h2>🔥 Super Deals</h2><p>${deals.length ? 'Prices just dropped' : 'No markdowns right now. Check back soon!'}</p></div></div>
+    ${deals.length ? `<div class="grid">${deals.map(pCard).join('')}</div>` : ''}
+    <div class="section-head" style="margin-top:28px"><div><h2>More to love</h2></div></div><div class="grid">${more.map(pCard).join('')}</div></div>`;
+  bindCards(app); guardImages(app);
+}
+
 /* ----- Home ----- */
 async function renderHome(app) {
   await refreshProducts();
@@ -352,6 +454,7 @@ async function renderHome(app) {
   const fresh = [...all].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 4);
   const cats = state.settings.categories;
   app.innerHTML = `
+  ${mobileHome()}
   <section class="hero">
     <div class="hero-inner">
       <div>
@@ -387,7 +490,7 @@ async function renderHome(app) {
       <div class="why-card"><div class="ico">🤝</div><b>Local support</b><span>Real people in Freetown, ready to help with your order.</span></div>
     </div>
 
-    <section class="section">
+    <section class="section cat-section">
       <div class="section-head"><div><h2>Shop by category</h2><p>Find what you need, fast</p></div></div>
       <div class="cat-chips">${cats.map(c => `<a class="cat-chip" href="#/shop?category=${encodeURIComponent(c)}">${esc(c)}</a>`).join('')}</div>
     </section>
@@ -434,6 +537,7 @@ async function renderShop(app, params) {
   all.forEach(p => { counts[p.category] = (counts[p.category] || 0) + 1; });
 
   app.innerHTML = `
+  <div class="m-only">${mTabs(shopState.category, '#/shop')}</div>
   <div class="container page">
     <div class="crumb"><a href="#/">Home</a> / Shop${shopState.category ? ' / ' + esc(shopState.category) : ''}${shopState.q ? ' / “' + esc(shopState.q) + '”' : ''}</div>
     <div class="shop-layout">
@@ -1055,6 +1159,7 @@ async function renderOrder(app, id) {
         </div>` : ''}
 
         <div class="panel">
+          ${(o.itemRefunds || []).length ? `<div class="item-changes"><b>Changes to your order</b>${o.itemRefunds.map(r => `<div>${r.qty > 1 ? r.qty + ' × ' : ''}${esc(r.name)} was removed (${esc(String(r.reason).toLowerCase())}).${r.status === 'pending' ? ` We will refund <b>${money(r.amountUSD, r.exchangeRate)}</b> to ${esc(r.to)} by <b>${fmtDay(r.due)}</b>.` : r.status === 'sent' ? ` Refund of <b>${money(r.amountUSD, r.exchangeRate)}</b> sent ${fmtDate(r.sentAt)}${r.sentRef ? ' (ID ' + esc(r.sentRef) + ')' : ''}.` : ''}</div>`).join('')}</div>` : ''}
           <h2>Items (${o.items.length})</h2>
           ${o.items.map(it => `
             <div class="item-line">
@@ -1786,6 +1891,74 @@ async function adminProducts(c) {
 }
 
 let adminOrderFilter = 'all';
+const itemLines = (o) => (o.items || []).map(i => `<div class="oi-row"><img src="${esc(i.image || '')}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(i.name)}</b><small>${i.size ? 'Size ' + esc(i.size) + ' · ' : ''}${i.unit ? esc(i.unitQty || 1) + ' ' + esc(i.unit) + ' · ' : ''}${money(i.priceUSD, o.exchangeRate)} each</small></div><span class="oi-q">× ${i.qty}</span><b class="oi-t">${money(i.priceUSD * i.qty, o.exchangeRate)}</b></div>`).join('');
+const EDITABLE = ['awaiting_payment', 'paid', 'processing'];
+const refundRows = (o) => (o.itemRefunds || []).map(r => `<div class="oi-ref"><div><b>${esc(r.name)}</b> × ${r.qty} removed <span class="oi-why">${esc(r.reason)}</span>
+  ${r.status === 'pending' ? `<br>Refund <b>${money(r.amountUSD, r.exchangeRate)}</b> to ${esc(r.to)} · due ${fmtDay(r.due)}${r.verified ? '' : ' <span style="color:var(--danger,#c92a2a)">(payment not verified yet)</span>'}` : r.status === 'sent' ? `<br>Refund ${money(r.amountUSD, r.exchangeRate)} sent ${fmtDate(r.sentAt)} · ID ${esc(r.sentRef)}` : '<br>Not paid, so nothing to refund'}</div>
+  ${r.status === 'pending' ? `<button class="btn gold sm" data-irsent="${esc(r.id)}">Mark sent</button>` : ''}</div>`).join('');
+function orderDetailModal(o, onChange) {
+  const a = o.address || {};
+  const canEdit = EDITABLE.includes(o.status) && o.items.reduce((n, i) => n + i.qty, 0) > 1;
+  const reopen = async () => { const fresh = (await api('/api/admin/orders')).find(x => x.id === o.id); closeModal(); if (fresh) orderDetailModal(fresh, onChange); if (onChange) onChange(); };
+  openModal(`<div class="modal-head"><h3>Order #${esc(o.id)}</h3><button class="modal-x">✕</button></div>
+    <div class="modal-body">
+      <p style="margin:0 0 10px">${pill(o.status)} ${pill(o.paymentStatus)} <span style="font-size:12px;color:var(--muted)">${fmtDate(o.createdAt)}</span></p>
+      ${(o.items || []).map((i, n) => `<div class="oi-row"><img src="${esc(i.image || '')}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(i.name)}</b><small>${i.size ? 'Size ' + esc(i.size) + ' · ' : ''}${i.unit ? esc(i.unitQty || 1) + ' ' + esc(i.unit) + ' · ' : ''}${money(i.priceUSD, o.exchangeRate)} each</small></div><span class="oi-q">× ${i.qty}</span><b class="oi-t">${money(i.priceUSD * i.qty, o.exchangeRate)}</b>${canEdit ? `<button class="btn ghost sm" data-rm="${n}">Remove</button>` : ''}</div>`).join('')}
+      ${canEdit ? '<p class="oi-hint">Item out of stock? Press <b>Remove</b>. The total is reduced and, if the customer already paid, a refund for that item is created.</p>' : ''}
+      ${refundRows(o) ? `<div class="oi-refs"><b>Changes to this order</b>${refundRows(o)}</div>` : ''}
+      <div class="oi-sum"><span>Total${o.shippingUSD ? '' : ' (free delivery)'}</span><b>${money(o.totalUSD, o.exchangeRate)}</b></div>
+      <div class="oi-addr"><b>Deliver to</b><br>${esc(a.fullName || '')}<br>${esc(a.line1 || '')}${a.city ? ', ' + esc(a.city) : ''}${a.zone ? ' (' + esc(a.zone) + ')' : ''}<br>📞 ${esc(a.phone || '')}</div>
+    </div>`);
+  const m = $('#modalRoot .modal-backdrop:last-child');
+  $$('[data-rm]', m).forEach(b => b.addEventListener('click', () => {
+    const it = o.items[+b.dataset.rm];
+    const pm = openModal(`<div class="modal-head"><h3>Remove item</h3><button class="modal-x">✕</button></div>
+      <div class="modal-body"><p style="margin-top:0"><b>${esc(it.name)}</b>${it.size ? ' (size ' + esc(it.size) + ')' : ''} · ${money(it.priceUSD, o.exchangeRate)} each</p>
+      <div class="field"><label>How many to remove</label><input id="rmQty" type="number" min="1" max="${it.qty}" value="${it.qty}"></div>
+      <div class="field"><label>Reason (the customer sees this)</label><select id="rmWhy"><option>Out of stock</option><option>Damaged</option><option>Could not be sourced</option><option>Other</option></select></div>
+      <label style="display:flex;gap:8px;align-items:center;margin:6px 0 12px;font-size:14px"><input type="checkbox" id="rmStock"> Put the units back in stock</label>
+      <p id="rmPrev" class="oi-hint"></p><div id="rmErr"></div>
+      <button class="btn block danger" id="rmGo">Remove and notify customer</button></div>`);
+    const prev = () => { const q = Math.max(1, Math.min(it.qty, parseInt($('#rmQty', pm).value, 10) || 1)); const ratio = o.subtotalUSD > 0 ? o.discountUSD / o.subtotalUSD : 0; $('#rmPrev', pm).innerHTML = `The order total drops by about <b>${money(round2(it.priceUSD * q * (1 - ratio)), o.exchangeRate)}</b>. Delivery stays as quoted.`; };
+    $('#rmQty', pm).addEventListener('input', prev); prev();
+    $('#rmGo', pm).addEventListener('click', async () => {
+      const btn = $('#rmGo', pm); btn.disabled = true;
+      try {
+        await api('/api/admin/orders/' + o.id + '/items/remove', { method: 'POST', body: { index: +b.dataset.rm, qty: +$('#rmQty', pm).value, reason: $('#rmWhy', pm).value, restock: $('#rmStock', pm).checked } });
+        toast('Item removed. The customer has been told.'); pm.remove(); await reopen();
+      } catch (e) { btn.disabled = false; $('#rmErr', pm).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; }
+    });
+  }));
+  $$('[data-irsent]', m).forEach(b => b.addEventListener('click', () => {
+    const pm = openModal(`<div class="modal-head"><h3>Mark refund as sent</h3><button class="modal-x">✕</button></div>
+      <div class="modal-body"><div class="field"><label>Refund transaction ID *</label><input id="irRef" maxlength="60" placeholder="e.g. MP240101.1234"></div><div id="irErr"></div><button class="btn block" id="irGo">Mark refund as sent</button></div>`);
+    $('#irGo', pm).addEventListener('click', async () => {
+      const ref = $('#irRef', pm).value.trim();
+      if (ref.length < 3) { $('#irErr', pm).innerHTML = '<div class="error-text">Enter the refund transaction ID.</div>'; return; }
+      try { await api('/api/admin/orders/' + o.id + '/item-refunds/' + b.dataset.irsent + '/sent', { method: 'POST', body: { reference: ref } }); toast('Refund marked as sent'); pm.remove(); await reopen(); }
+      catch (e) { $('#irErr', pm).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; }
+    });
+  }));
+}
+function customerHistoryModal(name, email, orders) {
+  const paid = orders.filter(o => o.paymentStatus === 'paid' && o.status !== 'cancelled').reduce((s, o) => s + o.totalUSD, 0);
+  const m = openModal(`<div class="modal-head"><h3>${esc(name)}</h3><button class="modal-x">✕</button></div>
+    <div class="modal-body"><p style="color:var(--muted);margin:0 0 10px">${esc(email)} · ${orders.length} order${orders.length === 1 ? '' : 's'} · spent ${money(paid)}</p>
+    ${orders.length ? orders.map(o => `<details class="oh"><summary><b>#${esc(o.id)}</b> <span>${fmtDay(o.createdAt)}</span> ${pill(o.status)} <b class="oh-t">${money(o.totalUSD, o.exchangeRate)}</b></summary>${itemLines(o)}</details>`).join('') : '<p>No orders yet.</p>'}</div>`);
+  return m;
+}
+function bindAdminLinks(c, orders, users) {
+  const all = async () => orders || await api('/api/admin/orders');
+  $$('[data-view]', c).forEach(a => a.addEventListener('click', async (e) => {
+    e.preventDefault(); const o = (await all()).find(x => x.id === a.dataset.view); if (o) orderDetailModal(o, orders ? () => adminOrders(c) : null);
+  }));
+  $$('[data-hist]', c).forEach(a => a.addEventListener('click', async (e) => {
+    e.preventDefault(); const list = (await all()).filter(x => x.userId === a.dataset.hist);
+    const u = users && users.find(x => x.id === a.dataset.hist);
+    const f = list[0] || {};
+    customerHistoryModal(u ? u.name : f.customerName || 'Customer', u ? u.email : f.customerEmail || '', list);
+  }));
+}
 async function adminOrders(c) {
   const list = await api('/api/admin/orders');
   const filtered = adminOrderFilter === 'all' ? list : list.filter(o => o.status === adminOrderFilter);
@@ -1803,12 +1976,12 @@ async function adminOrders(c) {
     const next = NEXT_STATUS[o.status];
     const canRecord = o.paymentStatus !== 'paid' && o.status !== 'cancelled' && o.status !== 'delivered';
     return `<tr>
-              <td><b>#${esc(o.id)}</b><br><span style="font-size:12px;color:var(--muted)">${fmtDate(o.createdAt)}</span></td>
-              <td>${esc(o.customerName)}<br><span style="font-size:12px;color:var(--muted)">${esc(o.customerEmail)}</span></td>
-              <td>${o.items.reduce((s, i) => s + i.qty, 0)}</td>
+              <td><a href="#" class="lnk" data-view="${esc(o.id)}"><b>#${esc(o.id)}</b></a><br><span style="font-size:12px;color:var(--muted)">${fmtDate(o.createdAt)}</span></td>
+              <td><a href="#" class="lnk" data-hist="${esc(o.userId)}">${esc(o.customerName)}</a><br><span style="font-size:12px;color:var(--muted)">${esc(o.customerEmail)}</span></td>
+              <td><a href="#" class="lnk" data-view="${esc(o.id)}">${o.items.reduce((s, i) => s + i.qty, 0)} · view</a></td>
               <td><b>${money(o.totalUSD, o.exchangeRate)}</b></td>
               <td>${pill(o.paymentStatus)}<br><span style="font-size:12px;color:var(--muted)">${METHOD[o.paymentMethod] ? METHOD[o.paymentMethod].icon + ' ' + METHOD[o.paymentMethod].label : ''}</span></td>
-              <td>${pill(o.status)}${o.status === 'delivered' ? `<br><span style="font-size:12px;font-weight:700;color:${o.receivedAt ? 'var(--ok)' : 'var(--muted)'}">${o.receivedAt ? 'Received ✓' : 'Awaiting customer confirmation'}</span>` : ''}${o.refund ? `<br><span style="font-size:12px;color:${o.refund.status === 'sent' ? 'var(--ok)' : 'var(--danger, #c92a2a)'};font-weight:700">${o.refund.status === 'sent' ? 'Refund sent' : 'Refund due ' + fmtDay(o.refund.due)}</span><br><span style="font-size:12px;color:var(--muted)">to ${esc(o.refund.to)}</span>` : ''}</td>
+              <td>${pill(o.status)}${o.status === 'delivered' ? `<br><span style="font-size:12px;font-weight:700;color:${o.receivedAt ? 'var(--ok)' : 'var(--muted)'}">${o.receivedAt ? 'Received ✓' : 'Awaiting customer confirmation'}</span>` : ''}${(o.itemRefunds || []).some(r => r.status === 'pending') ? '<br><span style="font-size:12px;font-weight:700;color:var(--danger,#c92a2a)">Item refund due</span>' : ''}${o.refund ? `<br><span style="font-size:12px;color:${o.refund.status === 'sent' ? 'var(--ok)' : 'var(--danger, #c92a2a)'};font-weight:700">${o.refund.status === 'sent' ? 'Refund sent' : 'Refund due ' + fmtDay(o.refund.due)}</span><br><span style="font-size:12px;color:var(--muted)">to ${esc(o.refund.to)}</span>` : ''}</td>
               <td><div class="actions">
                 ${o.refund && o.refund.status === 'pending' ? `<button class="btn gold sm" data-refund="${esc(o.id)}">Mark refund sent</button>` : ''}
                 ${pending ? `<button class="btn gold sm" data-verify="${esc(o.id)}">Verify payment</button>` : ''}
@@ -1825,6 +1998,7 @@ async function adminOrders(c) {
     </div>`;
 
   $$('[data-of]', c).forEach(b => b.addEventListener('click', () => { adminOrderFilter = b.dataset.of; adminOrders(c); }));
+  bindAdminLinks(c, list);
   $$('[data-verify]', c).forEach(b => b.addEventListener('click', () => go('#/admin/payments')));
   const advance = async (id, status, eta) => {
     await api('/api/admin/orders/' + id, { method: 'PUT', body: { status, eta } });
@@ -1971,10 +2145,10 @@ async function adminCustomers(c) {
         <thead><tr><th>Name</th><th>Contact</th><th>Role</th><th>Orders</th><th>Total spend</th><th>Joined</th><th>Actions</th></tr></thead>
         <tbody>
           ${list.map(u => `<tr>
-            <td><b>${esc(u.name)}</b>${u.active === false ? ' <span class="tag" style="background:#fdecec;color:#c92a2a">Blocked</span>' : ''}</td>
+            <td>${u.role === 'customer' ? `<a href="#" class="lnk" data-hist="${esc(u.id)}"><b>${esc(u.name)}</b></a>` : `<b>${esc(u.name)}</b>`}${u.active === false ? ' <span class="tag" style="background:#fdecec;color:#c92a2a">Blocked</span>' : ''}</td>
             <td>${esc(u.email)}<br><span style="font-size:12px;color:var(--muted)">${esc(u.phone || '—')}</span></td>
             <td>${u.role === 'admin' ? '<span class="tag gold">Admin</span>' : '<span class="tag">Customer</span>'}</td>
-            <td>${u.orders}</td>
+            <td>${u.role === 'customer' && u.orders ? `<a href="#" class="lnk" data-hist="${esc(u.id)}">${u.orders}</a>` : u.orders}</td>
             <td><b>${money(u.spendUSD)}</b></td>
             <td>${fmtDay(u.createdAt)}</td>
             <td>${u.role === 'customer' ? `<div class="actions">
@@ -1984,6 +2158,7 @@ async function adminCustomers(c) {
         </tbody>
       </table>
     </div>`;
+  bindAdminLinks(c, null, list);
   $$('[data-block]', c).forEach(b => b.addEventListener('click', async () => {
     try { await api('/api/admin/users/' + b.dataset.block + '/block', { method: 'PUT', body: { blocked: b.dataset.to === '1' } }); toast(b.dataset.to === '1' ? 'Customer blocked' : 'Customer unblocked'); adminCustomers(c); }
     catch (e) { toast(e.message); }
@@ -2440,10 +2615,14 @@ async function route() {
 
   const app = $('#app');
   document.title = SITE_TITLE;
+  document.body.classList.toggle('hide-tabs', ['product', 'checkout', 'admin', 'login', 'register'].includes(root));
+  renderTabbar(root);
   if (isAdmin() && ['cart', 'checkout', 'orders', 'wishlist'].includes(root)) { go('#/admin'); return; }
   try {
     if (root === 'home') await renderHome(app);
     else if (root === 'shop') await renderShop(app, params);
+    else if (root === 'categories') await renderCategories(app);
+    else if (root === 'deals') await renderDeals(app);
     else if (root === 'product') await renderProduct(app, parts[1]);
     else if (root === 'cart') renderCart(app);
     else if (root === 'checkout') await renderCheckout(app);

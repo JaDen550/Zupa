@@ -1175,6 +1175,66 @@ app.put('/api/admin/orders/:id', (req, res) => {
   save();
   res.json(o);
 });
+/* Edit an order: take one item (or some units of it) off, e.g. because it went out of stock before the order was packed.
+   Totals are recalculated; if the customer already paid, a refund for just that item is created (same 3-working-day rule). */
+app.post('/api/admin/orders/:id/items/remove', (req, res) => {
+  const o = db.orders.find((x) => x.id === req.params.id);
+  if (!o) return res.status(404).json({ error: 'Order not found.' });
+  if (!['awaiting_payment', 'paid', 'processing'].includes(o.status)) return res.status(400).json({ error: 'Items can only be changed before the order is shipped.' });
+  const body = req.body || {};
+  const idx = parseInt(body.index, 10);
+  const it = o.items[idx];
+  if (!it) return res.status(400).json({ error: 'That item is not in this order.' });
+  const qty = parseInt(body.qty, 10);
+  if (!(qty >= 1 && qty <= it.qty)) return res.status(400).json({ error: 'Choose how many units to remove (1 to ' + it.qty + ').' });
+  const remaining = o.items.reduce((s, i) => s + i.qty, 0) - qty;
+  if (remaining < 1) return res.status(400).json({ error: 'That is everything in this order. Cancel the order instead.' });
+  const reason = String(body.reason || 'Out of stock').trim().slice(0, 80);
+  const oldTotal = o.totalUSD;
+  const ratio = o.subtotalUSD > 0 ? o.discountUSD / o.subtotalUSD : 0;
+  const removed = { productId: it.productId, name: it.name, size: it.size || '', priceUSD: it.priceUSD, qty };
+  if (body.restock) { const p = db.products.find((x) => x.id === it.productId); if (p) p.stock = (p.stock || 0) + qty; }
+  it.qty -= qty;
+  if (it.qty === 0) o.items.splice(idx, 1);
+  o.subtotalUSD = roundUSD(o.items.reduce((s, i) => s + i.priceUSD * i.qty, 0));
+  o.discountUSD = roundUSD(o.subtotalUSD * ratio);
+  o.totalUSD = roundUSD(o.subtotalUSD - o.discountUSD + o.shippingUSD);   // delivery stays as the customer was quoted
+  const owed = roundUSD(oldTotal - o.totalUSD);
+  const nowIso = new Date().toISOString();
+  const rec = { id: uid('IR'), ...removed, reason, amountUSD: owed, exchangeRate: o.exchangeRate, createdAt: nowIso, by: req.user.name, status: 'none' };
+  const mine = db.payments.filter((p) => p.orderId === o.id && p.side === 'client');
+  const paid = mine.find((p) => p.status === 'completed') || (o.paymentStatus === 'paid' ? mine[0] : null);
+  const claimed = mine.find((p) => p.status === 'submitted');
+  const pay = paid || claimed;
+  if (pay && ['momo', 'bank'].includes(o.paymentMethod) && owed > 0) {
+    rec.status = 'pending'; rec.verified = !!paid; rec.reference = pay.reference || '';
+    rec.to = o.paymentMethod === 'momo' ? `${pay.provider || 'mobile money'}${pay.senderPhone ? ' ' + pay.senderPhone : ' number you paid from'}` : 'the bank account you paid from';
+    rec.due = addWorkingDays(Date.now(), 3).toISOString();
+  } else {
+    for (const p of mine) if (p.status === 'pending') { p.amountUSD = o.totalUSD; p.updatedAt = nowIso; }   // nothing paid yet: the bill just gets smaller
+  }
+  o.itemRefunds = o.itemRefunds || []; o.itemRefunds.push(rec);
+  o.updatedAt = nowIso;
+  logAudit(req, 'order.item-removed', `${o.id} ${it.name} x${qty} (${reason})`);
+  notifyUser(o.userId, { type: 'order', orderId: o.id, title: 'An item was removed from your order', body: `${qty > 1 ? qty + ' × ' : ''}${removed.name} (${reason.toLowerCase()}).${rec.status === 'pending' ? ' A refund is on its way.' : ''}`, link: '#/order/' + o.id });
+  const cust = db.users.find((u) => u.id === o.userId);
+  if (cust && cust.email && !/@zupa\.sl$/i.test(cust.email)) notify('order item removed', cust.email, () => mailer.itemChangeEmail(o, cust.name, rec, 'removed'));
+  save();
+  res.json(o);
+});
+app.post('/api/admin/orders/:id/item-refunds/:rid/sent', (req, res) => {
+  const o = db.orders.find((x) => x.id === req.params.id);
+  const r = o && (o.itemRefunds || []).find((x) => x.id === req.params.rid);
+  if (!r || r.status !== 'pending') return res.status(404).json({ error: 'No pending refund found.' });
+  const ref = String((req.body || {}).reference || '').trim().slice(0, 60);
+  if (ref.length < 3) return res.status(400).json({ error: 'Enter the transaction ID of the refund you sent.' });
+  r.status = 'sent'; r.sentAt = new Date().toISOString(); r.sentBy = req.user.name; r.sentRef = ref; o.updatedAt = r.sentAt;
+  logAudit(req, 'refund.sent', o.id + ' item ' + r.name + ' ref ' + ref);
+  const cust = db.users.find((u) => u.id === o.userId);
+  if (cust && cust.email && !/@zupa\.sl$/i.test(cust.email)) notify('item refund sent', cust.email, () => mailer.itemChangeEmail(o, cust.name, r, 'sent'));
+  save();
+  res.json(o);
+});
 app.post('/api/admin/orders/:id/refund', (req, res) => {
   const o = db.orders.find((x) => x.id === req.params.id);
   if (!o || !o.refund) return res.status(404).json({ error: 'This order has no refund to send.' });
