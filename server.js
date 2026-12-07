@@ -788,14 +788,16 @@ app.post('/api/orders/:id/payment-method', auth, (req, res) => {
    customer's return both just trigger that check). Keys live in Render environment variables only. */
 const MONIME_BASE = String(process.env.MONIME_API_URL || 'https://api.monime.io').replace(/\/+$/, '');
 async function monime(method, path, body, idem) {
-  const headers = { Authorization: 'Bearer ' + process.env.MONIME_TOKEN, 'Monime-Space-Id': process.env.MONIME_SPACE_ID, 'Monime-Version': 'caph.2025-08-23', 'Content-Type': 'application/json' };
+  const headers = { Authorization: 'Bearer ' + String(process.env.MONIME_TOKEN).trim(), 'Monime-Space-Id': String(process.env.MONIME_SPACE_ID).trim(), 'Monime-Version': 'caph.2025-08-23', 'Content-Type': 'application/json' };
   if (idem) headers['Idempotency-Key'] = idem;
-  const r = await fetch(MONIME_BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
+  let r;
+  try { r = await fetch(MONIME_BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) }); }
+  catch (e) { console.error('[ZUPA] Monime unreachable:', e.message); throw new Error('The payment service could not be reached (' + String(e.message).slice(0, 80) + '). Please try again.'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.success === false) {
-    const why = (j.error && (j.error.message || j.error.reason)) || ('HTTP ' + r.status);
-    console.error('[ZUPA] Monime request failed:', method, path, why);
-    throw new Error('The payment service could not complete that request. Please try again.');
+    const why = (j.error && (j.error.message || j.error.reason || j.error.code)) || ('HTTP ' + r.status);
+    console.error('[ZUPA] Monime request failed:', method, path, 'HTTP ' + r.status, JSON.stringify(j).slice(0, 600));
+    throw new Error('The payment service could not complete that request (' + String(why).slice(0, 120) + '). Please try again.');
   }
   return j.result || j;
 }
