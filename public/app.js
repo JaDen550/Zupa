@@ -181,6 +181,7 @@ function syncHeader() {
   document.body.classList.toggle('is-guest', !state.user);
   $('#userLabel').textContent = state.user ? state.user.name.split(' ')[0] : 'Sign in';
   $('#adminNav').hidden = !(state.user && state.user.role === 'admin');
+  const fa = $('#footAdmin'); if (fa) fa.hidden = !(state.user && state.user.role === 'admin');
   updateBadges();
   if (typeof syncBeta === 'function' && state.settings) syncBeta();
   if (typeof renderTabbar === 'function') renderTabbar();

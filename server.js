@@ -8,6 +8,15 @@ const path = require('path');
 const crypto = require('crypto');
 
 const app = express();
+if (typeof app.disable === 'function') app.disable('x-powered-by');   // don't advertise the framework to scanners
+app.use((req, res, next) => {  // basic hardening headers
+  res.removeHeader('X-Powered-By');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
 const PORT = process.env.PORT || 3000;
 const DB_FILE = path.join(__dirname, 'data', 'db.json');
 
