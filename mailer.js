@@ -62,7 +62,7 @@ function verifyEmail(name, code) {
 
 /* ---- order / payment notification emails ---- */
 const le = (usd, rate) => 'Le ' + (Math.round(usd * rate * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const METHOD = { momo: 'Mobile money', bank: 'Bank transfer', cod: 'Cash on delivery' };
+const METHOD = { monime: 'Card / mobile money (Monime)', momo: 'Mobile money', bank: 'Bank transfer', cod: 'Cash on delivery' };
 function itemLines(o) {
   return (o.items || []).map((i) => `${i.qty} x ${i.name}${i.size ? ' (' + i.size + ')' : ''}${i.unit ? ' [' + i.unit + ' of ' + (i.unitQty || 1) + ']' : ''} - ${le(i.priceUSD * i.qty, o.exchangeRate)}`);
 }
@@ -152,6 +152,12 @@ function orderStatusEmail(o, name, kind) {
   const text = `Hi ${name || 'there'},\n\n${T.msg}\n\n${b.text}\n\nZUPA - Your everyday shopping destination.`;
   return { subject: T.subject, text, html: wrap(`<h3 style="margin:0 0 6px">${esc(T.head)}</h3><p>Hi ${esc(name || 'there')},</p><p>${esc(T.msg)}</p>${b.html}`) };
 }
+function paymentReceivedAlert(o, pay) {
+  const amt = le(pay.amountUSD, pay.exchangeRate || o.exchangeRate);
+  const subject = `Payment received: ${amt} for order ${o.id}`;
+  const text = `Monime confirmed an online payment of ${amt} for order ${o.id}.\nReference: ${pay.reference}\n\nThe order is marked paid. You can start packing it.`;
+  return { subject, text, html: wrap(`<h3 style="margin:0 0 6px">Payment received</h3><p>${esc(text).replace(/\n/g, '<br>')}</p>`) };
+}
 function itemChangeEmail(o, name, r, kind) {
   const what = `${r.qty > 1 ? r.qty + ' × ' : ''}${r.name}${r.size ? ' (size ' + r.size + ')' : ''}`;
   let head, msg;
@@ -186,4 +192,4 @@ function testEmail() {
   return { subject: 'ZUPA test email', text: 'This is a test. Order alerts will arrive at this address.', html: wrap('<p>This is a test. Order alerts will arrive at this address.</p>') };
 }
 
-module.exports = { configured, sendMail, resetEmail, verifyEmail, parseFrom, newOrderAlert, paymentSubmittedAlert, orderConfirmation, orderStatusEmail, itemChangeEmail, receiveReminderEmail, feedbackAlert, testEmail };
+module.exports = { configured, sendMail, resetEmail, verifyEmail, parseFrom, newOrderAlert, paymentSubmittedAlert, orderConfirmation, orderStatusEmail, itemChangeEmail, paymentReceivedAlert, receiveReminderEmail, feedbackAlert, testEmail };

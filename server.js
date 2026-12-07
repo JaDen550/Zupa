@@ -34,7 +34,7 @@ app.use((req, res, next) => {
 });
 app.use('/api/admin/upload', express.json({ limit: '8mb' }));
 app.use('/api/admin/products/bulk', express.json({ limit: '3mb' }));
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '1mb', verify: (req, res, buf) => { if (req.url && req.url.startsWith('/api/monime/webhook')) req.rawBody = buf.toString('utf8'); } }));
 app.use(express.static(path.join(__dirname, 'public'), { etag: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
 /* ---------------- DB ---------------- */
@@ -222,7 +222,9 @@ save();
 const MOMO_PROVIDERS = ['Orange Money', 'Africell Money', 'QMoney'];
 /* Payment methods customers can use today. Cash on delivery and bank transfer were retired: money must be in before we ship.
    Card payments (debit, credit, prepaid) need a licensed payment gateway: add 'card' here once the gateway integration is live. */
-const ENABLED_METHODS = ['momo'];
+const ENABLED_METHODS = ['monime', 'momo'];   // 'monime' = hosted checkout (cards + mobile money), only offered while its keys are set
+const monimeReady = () => !!(process.env.MONIME_TOKEN && process.env.MONIME_SPACE_ID);
+const methodOn = (m) => m === 'momo' ? momoReady().length > 0 : m === 'monime' ? monimeReady() : false;
 const bankReady = () => { const b = db.settings.paymentDetails.bank; return !!(b.bankName && b.accountName && b.accountNumber); };
 const momoReady = () => db.settings.paymentDetails.momo.filter((m) => m.number && m.accountName);
 const clean = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
@@ -337,7 +339,7 @@ function adminOnly(req, res, next) {
 app.get('/api/health', (req, res) => res.json({ ok: true, store: db.settings.storeName }));
 
 /* ---------------- Settings / Products (public) ---------------- */
-const publicSettings = () => { const { rateHistory, alertEmail, ...rest } = db.settings; return { ...rest, paymentMethods: ENABLED_METHODS.filter((m) => m !== 'momo' || momoReady().length), rateUpdatedAt: rateHistory.length ? rateHistory[rateHistory.length - 1].at : null }; };
+const publicSettings = () => { const { rateHistory, alertEmail, ...rest } = db.settings; return { ...rest, paymentMethods: ENABLED_METHODS.filter(methodOn), rateUpdatedAt: rateHistory.length ? rateHistory[rateHistory.length - 1].at : null }; };
 app.get('/api/settings', (req, res) => res.json(publicSettings()));
 
 app.get('/api/products', (req, res) => {
@@ -666,10 +668,9 @@ app.get('/api/orders/:id', auth, (req, res) => {
 app.post('/api/orders', auth, (req, res) => {
   if (req.user.role === 'admin') return res.status(403).json({ error: 'Admin accounts cannot place orders or write reviews. Sign in with a customer account to shop.' });
   const { items, address, paymentMethod, coupon, notes } = req.body || {};
-  const method = ['momo', 'bank', 'cod'].includes(paymentMethod) ? paymentMethod : null;
+  const method = ['monime', 'momo', 'bank', 'cod'].includes(paymentMethod) ? paymentMethod : null;
   if (!method) return res.status(400).json({ error: 'Please choose a payment method.' });
-  if (!ENABLED_METHODS.includes(method)) return res.status(400).json({ error: 'That payment method is no longer available. Please pay with mobile money.' });
-  if (method === 'momo' && !momoReady().length) return res.status(400).json({ error: 'Mobile money is not available right now. Please choose another payment method.' });
+  if (!ENABLED_METHODS.includes(method) || !methodOn(method)) return res.status(400).json({ error: 'That payment method is not available right now. Please choose another one.' });
   if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: 'Your cart is empty.' });
   if (!address || !address.fullName || !address.phone || !address.line1 || !address.city) {
     return res.status(400).json({ error: 'Please fill in your delivery details (name, phone, address, city).' });
@@ -732,11 +733,11 @@ app.post('/api/orders', auth, (req, res) => {
   db.orders.push(order);
 
   let payment = null;
-  if (method === 'momo' || method === 'bank') {
+  if (method === 'monime' || method === 'momo' || method === 'bank') {
     payment = {
       id: uid('PAY'), orderId, amountUSD: totalUSD, currency: 'USD', exchangeRate: s.exchangeRate, method,
       side: 'client', status: 'pending', reference: '',
-      note: method === 'momo' ? 'Awaiting mobile money transaction ID' : 'Awaiting transfer reference', createdAt: nowIso, updatedAt: nowIso
+      note: method === 'monime' ? 'Awaiting online payment (Monime)' : method === 'momo' ? 'Awaiting mobile money transaction ID' : 'Awaiting transfer reference', createdAt: nowIso, updatedAt: nowIso
     };
     db.payments.push(payment);
   } // cod: no payment record until delivered / admin records it
@@ -756,12 +757,11 @@ app.post('/api/orders/:id/cancel', auth, (req, res) => {
 app.post('/api/orders/:id/payment-method', auth, (req, res) => {
   const order = db.orders.find((x) => x.id === req.params.id);
   if (!order || order.userId !== req.user.id) return res.status(404).json({ error: 'Order not found.' });
-  const method = ['momo', 'bank', 'cod'].includes((req.body || {}).method) ? req.body.method : null;
+  const method = ['monime', 'momo', 'bank', 'cod'].includes((req.body || {}).method) ? req.body.method : null;
   if (!method) return res.status(400).json({ error: 'Please choose a payment method.' });
   if (order.status !== 'awaiting_payment' || order.paymentStatus !== 'unpaid') return res.status(400).json({ error: 'The payment method can no longer be changed for this order.' });
   if (method === order.paymentMethod) return res.status(400).json({ error: 'This order already uses that payment method.' });
-  if (!ENABLED_METHODS.includes(method)) return res.status(400).json({ error: 'That payment method is no longer available. Please pay with mobile money.' });
-  if (method === 'momo' && !momoReady().length) return res.status(400).json({ error: 'Mobile money is not available right now.' });
+  if (!ENABLED_METHODS.includes(method) || !methodOn(method)) return res.status(400).json({ error: 'That payment method is not available right now.' });
   const mine = db.payments.filter((p) => p.orderId === order.id);
   if (mine.some((p) => p.status === 'submitted' || p.status === 'completed')) {
     return res.status(400).json({ error: 'You have already sent payment details for this order. Please wait while we verify them.' });
@@ -769,17 +769,118 @@ app.post('/api/orders/:id/payment-method', auth, (req, res) => {
   db.payments = db.payments.filter((p) => !(p.orderId === order.id && p.side === 'client' && ['pending', 'failed'].includes(p.status)));
   const nowIso = new Date().toISOString();
   let payment = null;
-  if (method === 'momo' || method === 'bank') {
+  if (method === 'monime' || method === 'momo' || method === 'bank') {
     payment = {
       id: uid('PAY'), orderId: order.id, amountUSD: order.totalUSD, currency: 'USD', exchangeRate: order.exchangeRate, method,
       side: 'client', status: 'pending', reference: '',
-      note: method === 'momo' ? 'Awaiting mobile money transaction ID' : 'Awaiting transfer reference', createdAt: nowIso, updatedAt: nowIso
+      note: method === 'monime' ? 'Awaiting online payment (Monime)' : method === 'momo' ? 'Awaiting mobile money transaction ID' : 'Awaiting transfer reference', createdAt: nowIso, updatedAt: nowIso
     };
     db.payments.push(payment);
   }
   order.paymentMethod = method; order.updatedAt = nowIso;
   save();
   res.json({ order, payment });
+});
+
+/* ---------------- Monime: hosted checkout for cards and mobile money ----------------
+   The customer pays on Monime's own secure page, so card numbers and wallet PINs never touch ZUPA.
+   An order is only marked paid after ZUPA asks Monime directly and the session is 'completed' (the webhook and the
+   customer's return both just trigger that check). Keys live in Render environment variables only. */
+const MONIME_BASE = String(process.env.MONIME_API_URL || 'https://api.monime.io').replace(/\/+$/, '');
+async function monime(method, path, body, idem) {
+  const headers = { Authorization: 'Bearer ' + process.env.MONIME_TOKEN, 'Monime-Space-Id': process.env.MONIME_SPACE_ID, 'Monime-Version': 'caph.2025-08-23', 'Content-Type': 'application/json' };
+  if (idem) headers['Idempotency-Key'] = idem;
+  const r = await fetch(MONIME_BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.success === false) {
+    const why = (j.error && (j.error.message || j.error.reason)) || ('HTTP ' + r.status);
+    console.error('[ZUPA] Monime request failed:', method, path, why);
+    throw new Error('The payment service could not complete that request. Please try again.');
+  }
+  return j.result || j;
+}
+const siteBase = (req) => String(process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || ((req.headers['x-forwarded-proto'] || 'http') + '://' + req.headers.host)).replace(/\/+$/, '');
+const leMinor = (o) => Math.round(o.totalUSD * o.exchangeRate * 100);   // Monime wants whole minor units (SLE 1.00 = 100)
+const sessionIds = (p) => [p.sessionId, ...(p.sessionIds || [])].filter(Boolean);
+function monimePaid(o, pay, sess) {
+  if (pay.status === 'completed') return;
+  const nowIso = new Date().toISOString();
+  pay.status = 'completed'; pay.reference = String(sess.orderNumber || sess.id || ''); pay.note = 'Paid online via Monime'; pay.verified = true; pay.updatedAt = nowIso;
+  o.paymentStatus = 'paid'; if (o.status === 'awaiting_payment') o.status = 'paid'; o.updatedAt = nowIso;
+  if (o.status === 'cancelled') { startRefund(o); }   // money arrived for an order we had already cancelled: it must go back
+  notifyUser(o.userId, { type: 'order', orderId: o.id, title: 'Payment received', body: `We received your payment for order ${o.id}. Thank you!`, link: '#/order/' + o.id });
+  notify('payment received', alertTargets(), () => mailer.paymentReceivedAlert(o, pay));
+}
+// Ask Monime for the truth about this order's checkout sessions; marks the order paid only if one is completed.
+async function settleMonime(o) {
+  const pays = db.payments.filter((p) => p.orderId === o.id && p.side === 'client' && p.method === 'monime');
+  for (const pay of pays) {
+    if (pay.status === 'completed') return true;
+    for (const id of sessionIds(pay).reverse()) {
+      const sess = await monime('GET', '/v1/checkout-sessions/' + encodeURIComponent(id));
+      if (sess.reference && sess.reference !== o.id) continue;   // never trust a session that belongs to another order
+      if (sess.status === 'completed') { monimePaid(o, pay, sess); save(); return true; }
+    }
+  }
+  return false;
+}
+app.post('/api/orders/:id/monime/start', auth, async (req, res) => {
+  try {
+    if (!monimeReady()) return res.status(400).json({ error: 'Online payment is not available right now.' });
+    if (limited(req, 'mstart', 20, 10 * 60000)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+    const o = db.orders.find((x) => x.id === req.params.id);
+    if (!o || o.userId !== req.user.id) return res.status(404).json({ error: 'Order not found.' });
+    if (o.paymentMethod !== 'monime' || o.status !== 'awaiting_payment' || o.paymentStatus !== 'unpaid') return res.status(400).json({ error: 'This order is not waiting for an online payment.' });
+    let pay = db.payments.find((p) => p.orderId === o.id && p.side === 'client' && p.method === 'monime' && p.status === 'pending');
+    if (!pay) { pay = { id: uid('PAY'), orderId: o.id, amountUSD: o.totalUSD, currency: 'USD', exchangeRate: o.exchangeRate, method: 'monime', side: 'client', status: 'pending', reference: '', note: 'Awaiting online payment (Monime)', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; db.payments.push(pay); }
+    pay.attempts = (pay.attempts || 0) + 1;
+    const site = siteBase(req);
+    const names = o.items.map((i) => `${i.qty}x ${i.name}`).join(', ');
+    const sess = await monime('POST', '/v1/checkout-sessions', {
+      name: `ZUPA order ${o.id}`.slice(0, 150),
+      description: names.slice(0, 1000),
+      reference: o.id,
+      successUrl: `${site}/#/order/${o.id}?paid=1`,
+      cancelUrl: `${site}/#/order/${o.id}`,
+      lineItems: [{ type: 'custom', name: `ZUPA order ${o.id}`, description: names.slice(0, 100), price: { currency: 'SLE', value: leMinor(o) }, quantity: 1 }],
+      brandingOptions: { primaryColor: '#E8590C' },
+      metadata: { orderId: o.id, paymentId: pay.id }
+    }, `${o.id}-${pay.id}-${pay.attempts}`.slice(0, 64));
+    pay.sessionId = sess.id; pay.sessionIds = [...new Set([...(pay.sessionIds || []), sess.id])]; pay.redirectUrl = sess.redirectUrl; pay.updatedAt = new Date().toISOString();
+    save();
+    res.json({ url: sess.redirectUrl });
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
+// The customer came back from Monime: check straight away instead of waiting for the webhook.
+app.post('/api/orders/:id/monime/check', auth, async (req, res) => {
+  try {
+    if (!monimeReady()) return res.json({ paid: false });
+    if (limited(req, 'mcheck', 40, 10 * 60000)) return res.status(429).json({ error: 'Too many checks. Please wait a moment.' });
+    const o = db.orders.find((x) => x.id === req.params.id);
+    if (!o || o.userId !== req.user.id) return res.status(404).json({ error: 'Order not found.' });
+    const paid = await settleMonime(o);
+    res.json({ paid, status: o.status, paymentStatus: o.paymentStatus });
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
+app.post('/api/monime/webhook', (req, res) => {
+  const secret = process.env.MONIME_WEBHOOK_SECRET; const raw = req.rawBody;
+  const sig = String(req.headers['monime-signature'] || '');
+  const t = (/(?:^|,)\s*t=(\d+)/.exec(sig) || [])[1];
+  const v1 = [...sig.matchAll(/v1=([^,\s]+)/g)].map((m) => m[1]);
+  const age = Date.now() / 1000 - Number(t);
+  if (!secret || typeof raw !== 'string' || !t || !v1.length || age > 300 || age < -60) return res.status(401).json({ error: 'Invalid signature.' });
+  const want = crypto.createHmac('sha256', secret).update(`${t}_${raw}`).digest('base64');
+  if (!v1.some((v) => safeEq(v, want))) return res.status(401).json({ error: 'Invalid signature.' });
+  res.status(200).json({ ok: true });   // answer fast; Monime waits only a few seconds
+  // The payload is only used to find which order is meant; the real answer comes from asking Monime.
+  const strings = []; (function walk(v, d) { if (d > 6 || v == null) return; if (typeof v === 'string') strings.push(v); else if (typeof v === 'object') for (const k of Object.keys(v)) walk(v[k], d + 1); })(req.body, 0);
+  const orders = new Set();
+  for (const str of strings) {
+    const byRef = db.orders.find((o) => o.id === str);
+    if (byRef) orders.add(byRef);
+    for (const p of db.payments) if (p.method === 'monime' && sessionIds(p).includes(str)) { const o = db.orders.find((x) => x.id === p.orderId); if (o) orders.add(o); }
+  }
+  (async () => { for (const o of orders) { try { await settleMonime(o); } catch (e) { console.error('[ZUPA] Monime webhook check failed:', e.message); } } })();
 });
 
 /* ---------------- Customer payments: bank transfer and mobile money ----------------
@@ -1163,7 +1264,7 @@ function addWorkingDays(from, n) {
   return d;
 }
 function startRefund(o) {
-  if (o.refund || !['momo', 'bank'].includes(o.paymentMethod)) return;
+  if (o.refund || !['momo', 'bank', 'monime'].includes(o.paymentMethod)) return;
   const mine = db.payments.filter((p) => p.orderId === o.id && p.side === 'client');
   const paid = mine.find((p) => p.status === 'completed') || (o.paymentStatus === 'paid' ? mine[0] : null);
   const claimed = mine.find((p) => p.status === 'submitted');
@@ -1171,7 +1272,7 @@ function startRefund(o) {
   if (!pay) return;
   const to = o.paymentMethod === 'momo'
     ? `${pay.provider || 'mobile money'}${pay.senderPhone ? ' ' + pay.senderPhone : ' number you paid from'}`
-    : 'the bank account you paid from';
+    : o.paymentMethod === 'monime' ? 'the card or mobile money account you paid with' : 'the bank account you paid from';
   o.refund = {
     status: 'pending', method: o.paymentMethod, to, reference: pay.reference || '', verified: !!paid,
     amountUSD: o.totalUSD, exchangeRate: o.exchangeRate, createdAt: new Date().toISOString(),
@@ -1269,9 +1370,9 @@ app.post('/api/admin/orders/:id/items/remove', (req, res) => {
   const paid = mine.find((p) => p.status === 'completed') || (o.paymentStatus === 'paid' ? mine[0] : null);
   const claimed = mine.find((p) => p.status === 'submitted');
   const pay = paid || claimed;
-  if (pay && ['momo', 'bank'].includes(o.paymentMethod) && owed > 0) {
+  if (pay && ['momo', 'bank', 'monime'].includes(o.paymentMethod) && owed > 0) {
     rec.status = 'pending'; rec.verified = !!paid; rec.reference = pay.reference || '';
-    rec.to = o.paymentMethod === 'momo' ? `${pay.provider || 'mobile money'}${pay.senderPhone ? ' ' + pay.senderPhone : ' number you paid from'}` : 'the bank account you paid from';
+    rec.to = o.paymentMethod === 'momo' ? `${pay.provider || 'mobile money'}${pay.senderPhone ? ' ' + pay.senderPhone : ' number you paid from'}` : o.paymentMethod === 'monime' ? 'the card or mobile money account you paid with' : 'the bank account you paid from';
     rec.due = addWorkingDays(Date.now(), 3).toISOString();
   } else {
     for (const p of mine) if (p.status === 'pending') { p.amountUSD = o.totalUSD; p.updatedAt = nowIso; }   // nothing paid yet: the bill just gets smaller

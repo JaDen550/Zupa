@@ -5,7 +5,7 @@ import { C } from '../lib/theme';
 
 /** Round profile picture: the chosen avatar, or the person's first letter. */
 export default function Avatar({ user, size = 56 }) {
-  const a = AVATARS.find((x) => x.id === (user && user.avatar));
+  const a = null;   // initials only
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: a ? a.bg : C.brand, alignItems: 'center', justifyContent: 'center' }}>
       {a

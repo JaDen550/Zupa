@@ -52,7 +52,7 @@ export default function Account() {
     run(() => api('/api/auth/change-password', { method: 'POST', body: { current: pw1, next: pw2 } }), 'Password updated ✅');
   };
   const saveProfile = () => run(async () => {
-    const r = await api('/api/auth/profile', { method: 'PUT', body: { name: pName, phone: pPhone, city: pCity, avatar: pAvatar, notifyDeals: pDeals } });
+    const r = await api('/api/auth/profile', { method: 'PUT', body: { name: pName, phone: pPhone, city: pCity, avatar: '', notifyDeals: pDeals } });
     setUser(r.user);
   }, 'Profile updated ✅');
   const deleteAccount = () => run(async () => {
@@ -129,15 +129,6 @@ export default function Account() {
         <Text style={{ textAlign: 'center', color: C.muted, fontSize: 12 }}>{settings.storeName} · v1.0.0</Text>
       </View>
       <Sheet visible={sheet === 'profile'} title="Edit profile" onClose={closeSheet}>
-        <Text style={{ fontWeight: '700', color: C.ink2, marginBottom: 8 }}>Your avatar</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-          {[{ id: '' }, ...AVATARS].map((a) => (
-            <Pressable key={a.id || 'initial'} onPress={() => setPAvatar(a.id)} accessibilityLabel={a.id || 'Initial letter'}
-              style={{ padding: 3, borderRadius: 30, borderWidth: 2, borderColor: pAvatar === a.id ? C.brand : 'transparent' }}>
-              <Avatar user={{ name: user?.name, avatar: a.id }} size={46} />
-            </Pressable>
-          ))}
-        </View>
         <Field label="Full name" value={pName} onChangeText={setPName} autoCapitalize="words" />
         <Field label="Phone" value={pPhone} onChangeText={setPPhone} keyboardType="phone-pad" />
         <Field label="City" value={pCity} onChangeText={setPCity} autoCapitalize="words" />

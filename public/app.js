@@ -8,6 +8,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const FALLBACK_IMG = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 200 200%22%3E%3Crect width=%22200%22 height=%22200%22 fill=%22%23fff1e6%22/%3E%3Ccircle cx=%22100%22 cy=%22100%22 r=%2252%22 fill=%22%23ea580c%22/%3E%3Ctext x=%22100%22 y=%22115%22 font-family=%22Arial%22 font-size=%2238%22 font-weight=%22bold%22 fill=%22white%22 text-anchor=%22middle%22%3EZ%3C/text%3E%3C/svg%3E";
 
 const METHOD = {
+  monime: { label: 'Card / mobile money (Monime)', icon: '💳' },
   card: { label: 'Card payment', icon: '💳' },
   momo: { label: 'Mobile Money', icon: '📱' },
   bank: { label: 'Bank transfer', icon: '🏦' },
@@ -168,7 +169,7 @@ const AVATARS = [
   ['heart', '❤️', '#fecdd3'], ['rocket', '🚀', '#ddd6fe'], ['crown', '👑', '#fcd34d'], ['flame', '🔥', '#fdba74']
 ];
 function avatarBubble(u, px) {
-  const a = u && AVATARS.find(x => x[0] === u.avatar);
+  const a = null;   // initials only
   const base = `width:${px}px;height:${px}px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;`;
   if (a) return `<span class="av-bubble" style="${base}background:${a[2]};font-size:${Math.round(px * 0.58)}px;line-height:1">${a[1]}</span>`;
   const ini = u && u.name ? u.name.trim().charAt(0).toUpperCase() : '👤';
@@ -837,7 +838,7 @@ async function renderCheckout(app) {
   const pd = state.settings.paymentDetails || { bank: {}, momo: [] };
   const momoOpts = (pd.momo || []).filter(m => m.number);
   const bankOk = !!(pd.bank && pd.bank.bankName && pd.bank.accountName && pd.bank.accountNumber);
-  const AVAIL = (state.settings.paymentMethods || ['momo']).filter(m => m !== 'momo' || momoOpts.length);
+  const AVAIL = (state.settings.paymentMethods || []).filter(m => m !== 'momo' || momoOpts.length);
   checkoutState = { method: AVAIL.includes(checkoutState.method) ? checkoutState.method : AVAIL[0] || '', coupon: checkoutState.coupon, zone: zonesOf().some(z => z.name === checkoutState.zone) ? checkoutState.zone : zonesOf()[0].name };
 
   app.innerHTML = `
@@ -871,6 +872,7 @@ async function renderCheckout(app) {
         <div class="panel">
           <h2>2 · Payment method</h2>
           <div class="pay-methods" id="payMethods">
+            ${AVAIL.includes('monime') ? `<button class="pay-method" data-m="monime"><span class="ico">💳</span><b>Card or mobile money</b><span>Visa, Mastercard, Orange Money, Afrimoney</span></button>` : ''}
             ${momoOpts.length ? `<button class="pay-method" data-m="momo"><span class="ico">📱</span><b>Mobile Money</b><span>${esc(momoOpts.map(m => m.provider).join(', '))}</span></button>` : ''}
             ${AVAIL.length ? '' : '<div class="error-text">Online payments are being set up. Please check back soon.</div>'}
           </div>
@@ -900,6 +902,7 @@ async function renderCheckout(app) {
   </div>`;
 
   const HINTS = {
+    monime: 'You will be taken to our secure payment partner, Monime, to pay by card or mobile money. We never see your card number or wallet PIN. Your order is confirmed automatically once you pay.',
     momo: 'After placing your order, send the total to our mobile money number and enter the transaction ID. Our team verifies it, then your order moves forward.',
     '': ''
   };
@@ -975,7 +978,11 @@ async function renderCheckout(app) {
       checkoutState.coupon = null;
       await refreshProducts();
       toast('Order ' + order.id + ' placed 🎉');
-      if (payment && (payment.method === 'momo' || payment.method === 'bank')) {
+      if (payment && payment.method === 'monime') {
+        toast('Order ' + order.id + ' placed. Taking you to secure payment…');
+        try { const r = await api('/api/orders/' + encodeURIComponent(order.id) + '/monime/start', { method: 'POST', body: {} }); location.href = r.url; return; }
+        catch (e) { toast(e.message, 'warn'); go('#/order/' + order.id); }
+      } else if (payment && (payment.method === 'momo' || payment.method === 'bank')) {
         openTransferModal(payment, order);
       } else {
         go('#/order/' + order.id);
@@ -1083,8 +1090,18 @@ async function renderOrders(app) {
   }));
 }
 
-async function renderOrder(app, id) {
+async function renderOrder(app, id, params) {
   if (!requireUser('order/' + id)) return;
+  if (params && params.get('paid')) {   // back from Monime: confirm with the server, which asks Monime directly
+    history.replaceState(null, '', '#/order/' + id);
+    app.innerHTML = '<div class="container page"><div class="empty-state"><div class="big">⏳</div><h3>Confirming your payment…</h3><p>This takes a few seconds.</p></div></div>';
+    let paid = false;
+    for (let i = 0; i < 4 && !paid; i++) {
+      try { paid = (await api('/api/orders/' + encodeURIComponent(id) + '/monime/check', { method: 'POST', body: {} })).paid; } catch { /* try again */ }
+      if (!paid) await new Promise(r => setTimeout(r, 2500));
+    }
+    toast(paid ? 'Payment received. Thank you!' : 'We have not received your payment yet. If you paid, it will appear shortly.', paid ? '' : 'warn');
+  }
   let o;
   try { o = await api('/api/orders/' + encodeURIComponent(id)); }
   catch (e) {
@@ -1151,6 +1168,13 @@ async function renderOrder(app, id) {
           </div>`;
         })()}
 
+        ${activePay && activePay.method === 'monime' && o.status === 'awaiting_payment' ? `
+        <div class="panel" id="payPanel">
+          <h2>💳 Complete your payment</h2>
+          <p style="font-size:14px;color:var(--muted);margin:0 0 12px">Pay by card or mobile money on our secure payment partner's page. Your order is confirmed automatically once you pay.</p>
+          <button class="btn block lg" id="monimePay">Pay ${money(o.totalUSD, o.exchangeRate)} now</button>
+          <div id="monimeErr"></div>
+        </div>` : ''}
         ${activePay && ['bank', 'momo'].includes(activePay.method) && o.status === 'awaiting_payment' ? `
         <div class="panel" id="payPanel">
           <h2>${activePay.method === 'momo' ? '📱 Pay with mobile money' : '🏦 Pay by bank transfer'}</h2>
@@ -1204,8 +1228,9 @@ async function renderOrder(app, id) {
           if (!canSwitch) return '';
           const pd = state.settings.paymentDetails || { bank: {}, momo: [] };
           const opts = [
-            ...((pd.momo || []).some(m => m.number) ? [['momo', '📱 Mobile money']] : []),
-          ].filter(x => x[0] !== o.paymentMethod && (state.settings.paymentMethods || ['momo']).includes(x[0]));
+            ...((state.settings.paymentMethods || []).includes('monime') ? [['monime', '💳 Card or mobile money']] : []),
+            ...((pd.momo || []).some(m => m.number) ? [['momo', '📱 Send mobile money to our number']] : []),
+          ].filter(x => x[0] !== o.paymentMethod && (state.settings.paymentMethods || []).includes(x[0]));
           return opts.length ? `<div class="panel" id="methodPanel"><h3>Change payment method</h3>
             <p style="font-size:13.5px;color:var(--muted);margin-bottom:10px">Not paid yet? You can switch before you send any money.</p>
             <div style="display:flex;flex-direction:column;gap:8px">${opts.map(x => `<button class="btn ghost block" data-newm="${x[0]}">${x[1]}</button>`).join('')}</div></div>` : '';
@@ -1232,6 +1257,12 @@ async function renderOrder(app, id) {
       if (payment) { const pn = $('#payPanel', app); if (pn) pn.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     } catch (e) { toast(e.message, 'err'); b.disabled = false; }
   }));
+  const mp = $('#monimePay', app);
+  if (mp) mp.addEventListener('click', async () => {
+    mp.disabled = true; mp.textContent = 'Opening secure payment…';
+    try { const r = await api('/api/orders/' + encodeURIComponent(o.id) + '/monime/start', { method: 'POST', body: {} }); location.href = r.url; }
+    catch (e) { mp.disabled = false; mp.textContent = 'Try again'; $('#monimeErr', app).innerHTML = `<div class="error-text" style="margin-top:10px">${esc(e.message)}</div>`; }
+  });
   if ($('#trSubmit', app)) wireTransfer($('#payPanel', app), activePay, () => { toast('Submitted — awaiting verification ⏳', 'warn'); renderOrder(app, id); });
   guardImages(app);
 }
@@ -1998,7 +2029,7 @@ async function adminOrders(c) {
         <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>
           ${filtered.length ? filtered.map(o => {
-    const pending = o.status === 'cancelled' ? null : (o.payments || []).find(p => ['pending', 'submitted'].includes(p.status));
+    const pending = o.status === 'cancelled' ? null : (o.payments || []).find(p => ['pending', 'submitted'].includes(p.status) && p.method !== 'monime');   // online (Monime) payments confirm themselves
     const next = NEXT_STATUS[o.status];
     const canRecord = o.paymentStatus !== 'paid' && o.status !== 'cancelled' && o.status !== 'delivered';
     return `<tr>
@@ -2137,7 +2168,7 @@ async function adminPayments(c) {
             <td>${pill(p.status)}</td>
             <td style="max-width:230px"><span style="font-size:12.5px;color:var(--muted)">${esc(p.reference || '—')}${p.note ? '<br>' + esc(p.note) : ''}</span></td>
             <td><div class="actions">
-              ${['pending', 'submitted'].includes(p.status) ? `
+              ${p.method === 'monime' && p.status === 'pending' ? '<span style="font-size:12.5px;color:var(--muted)">Waiting for the customer to pay on Monime</span>' : ['pending', 'submitted'].includes(p.status) ? `
                 <button class="btn sm" data-ok="${esc(p.id)}">✓ Complete</button>
                 <button class="btn danger sm" data-no="${esc(p.id)}">✗ Reject</button>` : '<span style="font-size:12.5px;color:var(--muted)">—</span>'}
             </div></td>
@@ -2674,7 +2705,7 @@ async function route() {
     else if (root === 'product') await renderProduct(app, parts[1]);
     else if (root === 'cart') renderCart(app);
     else if (root === 'checkout') await renderCheckout(app);
-    else if (root === 'order') await renderOrder(app, parts[1]);
+    else if (root === 'order') await renderOrder(app, parts[1], params);
     else if (root === 'orders') await renderOrders(app);
     else if (root === 'wishlist') await renderWishlist(app);
     else if (root === 'login') renderLogin(app, params, 'login');
@@ -2718,8 +2749,6 @@ function editProfileDialog() {
     <div class="modal-head"><h3>Edit profile</h3><button class="modal-x">✕</button></div>
     <div class="modal-body">
       <div id="epErr"></div>
-      <div class="field"><label>Your avatar</label>
-        <div class="av-grid" id="epAvatars">${[['', '', ''], ...AVATARS].map(a => `<button type="button" class="av-pick ${(u.avatar || '') === a[0] ? 'on' : ''}" data-av="${a[0]}" aria-label="${a[0] || 'Initial letter'}" title="${a[0] || 'Use my initial'}">${a[0] ? `<span class="av-bubble" style="width:44px;height:44px;border-radius:50%%;display:inline-flex;align-items:center;justify-content:center;background:${a[2]};font-size:25px">${a[1]}</span>` : avatarBubble({ name: u.name }, 44)}</button>`).join('')}</div></div>
       <div class="field"><label>Full name</label><input id="epName" value="${esc(u.name)}" autocomplete="name"></div>
       <div class="field"><label>Email</label><input value="${esc(u.email)}" disabled><div class="hint">Email cannot be changed.</div></div>
       <div class="field"><label>Phone</label><input id="epPhone" type="tel" value="${esc(u.phone || '')}" autocomplete="tel"></div>
@@ -2727,14 +2756,9 @@ function editProfileDialog() {
       <label style="display:flex;gap:10px;align-items:flex-start;margin:4px 0 14px;font-size:14px;cursor:pointer"><input type="checkbox" id="epDeals" ${u.notifyDeals === false ? '' : 'checked'} style="margin-top:3px"><span>Tell me when products I bought or looked at go on sale</span></label>
       <button class="btn block" id="epSave">Save changes</button>
     </div>`);
-  let pickedAv = u.avatar || '';
-  $$('.av-pick', m).forEach(b => b.addEventListener('click', () => {
-    pickedAv = b.dataset.av;
-    $$('.av-pick', m).forEach(x => x.classList.toggle('on', x === b));
-  }));
   $('#epSave', m).addEventListener('click', async () => {
     try {
-      const { user } = await api('/api/auth/profile', { method: 'PUT', body: { name: $('#epName', m).value, phone: $('#epPhone', m).value, city: $('#epCity', m).value, avatar: pickedAv, notifyDeals: $('#epDeals', m).checked } });
+      const { user } = await api('/api/auth/profile', { method: 'PUT', body: { name: $('#epName', m).value, phone: $('#epPhone', m).value, city: $('#epCity', m).value, avatar: '', notifyDeals: $('#epDeals', m).checked } });
       state.user = user; syncHeader(); closeModal(); toast('Profile updated ✅');
     } catch (e) { $('#epErr', m).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; }
   });
