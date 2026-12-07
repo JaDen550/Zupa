@@ -7,10 +7,12 @@ import { Button, Field, Page, PasswordField, passwordIssue } from '../components
 
 export default function Register() {
   const router = useRouter();
-  const { register, toast } = useApp();
+  const { register, verifyEmail, resendCode, toast } = useApp();
   const [f, setF] = useState({ name: '', email: '', phone: '', password: '', confirm: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [pending, setPending] = useState(null);   // set once the code has been emailed
+  const [code, setCode] = useState('');
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
 
   const submit = async () => {
@@ -23,10 +25,38 @@ export default function Register() {
     setBusy(true);
     try {
       const u = await register({ name: f.name.trim(), email: f.email.trim(), phone: f.phone.trim(), password: f.password });
-      toast(`Welcome, ${u.name.split(' ')[0]}! 🎉`);
+      if (u.verify) { setPending(u.email); return; }
+      toast(`Welcome, ${u.name.split(' ')[0]}!`);
       router.canGoBack() ? router.back() : router.replace('/');
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
+  const confirm = async () => {
+    setErr('');
+    if (code.replace(/\D/g, '').length !== 6) return setErr('Enter the 6-digit code from the email.');
+    setBusy(true);
+    try {
+      const u = await verifyEmail(pending, code.replace(/\D/g, ''));
+      toast(`Welcome, ${u.name.split(' ')[0]}!`);
+      router.canGoBack() ? router.back() : router.replace('/');
+    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const resend = async () => { setErr(''); try { await resendCode(pending); toast('A new code is on its way.'); } catch (e) { setErr(e.message); } };
+
+  if (pending) {
+    return (
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <Page contentStyle={{ padding: 20 }}>
+          <Text style={{ fontSize: 26, fontWeight: '900', color: C.ink, marginBottom: 4 }}>Check your email</Text>
+          <Text style={{ color: C.muted, marginBottom: 22 }}>We sent a 6-digit code to {pending}.</Text>
+          <Field label="Verification code" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" autoComplete="one-time-code" onSubmitEditing={confirm} />
+          {err ? <Text style={{ color: C.red, marginBottom: 12, fontWeight: '600' }}>{err}</Text> : null}
+          <Button title="Verify and create account" onPress={confirm} loading={busy} />
+          <Pressable onPress={resend} style={{ marginTop: 18, alignItems: 'center' }}><Text style={{ color: C.brand, fontWeight: '800' }}>Send a new code</Text></Pressable>
+          <Pressable onPress={() => { setPending(null); setCode(''); setErr(''); }} style={{ marginTop: 12, alignItems: 'center' }}><Text style={{ color: C.ink2 }}>Change email</Text></Pressable>
+        </Page>
+      </KeyboardAvoidingView>
+    );
+  }
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>

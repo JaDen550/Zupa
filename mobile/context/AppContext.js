@@ -72,8 +72,14 @@ export function AppProvider({ children }) {
   };
   const login = async (email, password) =>
     finishAuth(await api('/api/auth/login', { method: 'POST', body: { email, password }, auth: false }));
-  const register = async (fields) =>
-    finishAuth(await api('/api/auth/register', { method: 'POST', body: fields, auth: false }));
+  // Sign-up is two steps: register() emails a 6-digit code, verifyEmail() finishes the account.
+  const register = async (fields) => {
+    const r = await api('/api/auth/register', { method: 'POST', body: fields, auth: false });
+    return r.verify ? { verify: true, email: r.email } : finishAuth(r);
+  };
+  const verifyEmail = async (email, code) =>
+    finishAuth(await api('/api/auth/verify', { method: 'POST', body: { email, code }, auth: false }));
+  const resendCode = (email) => api('/api/auth/resend', { method: 'POST', body: { email }, auth: false });
   const logout = async () => {
     try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* ignore */ }
     await signOutLocal();
@@ -121,7 +127,7 @@ export function AppProvider({ children }) {
 
   const value = useMemo(() => ({
     ready, user, setUser, settings, refreshSettings, currency, setCurrency, serverUrl, setServerUrl,
-    login, register, logout, cart, addToCart, setQty, removeFromCart, clearCart, cartCount,
+    login, register, verifyEmail, resendCode, logout, cart, addToCart, setQty, removeFromCart, clearCart, cartCount,
     wishlist, toggleWish, fmt, fmtCompact, fmt2, toast, isAdmin: user?.role === 'admin'
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [ready, user, settings, currency, serverUrl, cart, wishlist, fmt, fmtCompact, fmt2]);

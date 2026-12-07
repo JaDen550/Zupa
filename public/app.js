@@ -1411,11 +1411,12 @@ function renderLogin(app, params, tab = 'login') {
       if ($('#rgPass', body).value !== $('#rgPass2', body).value) return fail('The two passwords do not match.', '#rgPass2');
       const btn = $('#rgBtn', body); btn.disabled = true; btn.textContent = 'Creating…';
       try {
-        const { user, token } = await api('/api/auth/register', {
+        const r = await api('/api/auth/register', {
           method: 'POST', body: { name: v('#rgName'), email: v('#rgEmail'), phone: v('#rgPhone'), password: $('#rgPass', body).value }
         });
-        store.saveToken(token, user.role); state.user = user; syncHeader();
-        toast('Account created — welcome to ZUPA! 🎉');
+        if (r.verify) return drawVerify(r.email);
+        store.saveToken(r.token, r.user.role); state.user = r.user; syncHeader();
+        toast('Account created. Welcome to ZUPA!');
         go(next ? '#/' + next : '#/');
       } catch (e) {
         fail(e.message);
@@ -1423,6 +1424,30 @@ function renderLogin(app, params, tab = 'login') {
       }
     };
     $('#rgBtn', body).addEventListener('click', submit); onEnter(body, submit);
+  }
+  function drawVerify(email) {
+    $('.auth-tabs', app).style.display = 'none';
+    body.innerHTML = `<div style="text-align:center"><div class="vf-ico">${ic('mail', 34)}</div><h2 style="margin:6px 0">Check your email</h2>
+      <p style="color:var(--muted);margin:0 0 14px">We sent a 6-digit code to<br><b>${esc(email)}</b></p></div>
+      <div class="field"><label for="vfCode">Verification code</label><input id="vfCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" class="vf-code"></div>
+      <div id="authErr"></div><button class="btn block lg" id="vfBtn">Verify and create account</button>
+      <p style="text-align:center;margin:12px 0 0;font-size:13.5px"><button class="link-btn" id="vfResend" type="button">Send a new code</button> · <button class="link-btn" id="vfBack" type="button">Change email</button></p>`;
+    const err = $('#authErr', body); const fail = (m) => { err.innerHTML = `<div class="error-text">${esc(m)}</div>`; };
+    $('#vfCode', body).focus();
+    const go2 = async () => {
+      const code = $('#vfCode', body).value.replace(/\D/g, '');
+      if (code.length !== 6) return fail('Enter the 6-digit code from the email.');
+      const btn = $('#vfBtn', body); btn.disabled = true; btn.textContent = 'Checking…';
+      try {
+        const r = await api('/api/auth/verify', { method: 'POST', body: { email, code } });
+        store.saveToken(r.token, r.user.role); state.user = r.user; syncHeader();
+        toast('Account created. Welcome to ZUPA!'); go(next ? '#/' + next : '#/');
+      } catch (e) { fail(e.message); btn.disabled = false; btn.textContent = 'Verify and create account'; }
+    };
+    $('#vfBtn', body).addEventListener('click', go2); onEnter(body, go2);
+    $('#vfCode', body).addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); if (e.target.value.length === 6) go2(); });
+    $('#vfResend', body).addEventListener('click', async () => { try { await api('/api/auth/resend', { method: 'POST', body: { email } }); err.innerHTML = '<div class="ok-text">A new code is on its way.</div>'; } catch (e) { fail(e.message); } });
+    $('#vfBack', body).addEventListener('click', () => { $('.auth-tabs', app).style.display = ''; drawRegister(); });
   }
   $('#tabLogin', app).addEventListener('click', () => { $('#tabLogin', app).classList.add('on'); $('#tabReg', app).classList.remove('on'); drawLogin(); });
   $('#tabReg', app).addEventListener('click', () => { $('#tabReg', app).classList.add('on'); $('#tabLogin', app).classList.remove('on'); drawRegister(); });
@@ -2605,6 +2630,27 @@ function renderLegal(app, kind) {
 }
 
 /* ==================== ROUTER ==================== */
+function renderForcedPassword(app) {
+  app.innerHTML = `<div class="auth-wrap"><div class="auth-card">
+    <div style="text-align:center"><div class="vf-ico">${ic('shield', 34)}</div><h1>Secure your admin account</h1>
+    <p class="sub">You are still using the starter password. Choose a new one before you manage the store.</p></div>
+    ${pwField('fpCur', 'Current (starter) password', { auto: 'current-password' })}
+    ${pwField('fpNew', 'New password', { auto: 'new-password', hint: '<div class="pw-meter" id="fpMeter"></div>' })}
+    ${pwField('fpNew2', 'Confirm new password', { auto: 'new-password' })}
+    <div id="fpErr"></div><button class="btn block lg" id="fpBtn">Save new password</button>
+    <p style="text-align:center;margin-top:10px"><button class="link-btn" id="fpOut" type="button">Sign out</button></p></div></div>`;
+  wirePw(app); wireStrength($('#fpNew', app), $('#fpMeter', app));
+  const fail = (m) => { $('#fpErr', app).innerHTML = `<div class="error-text">${esc(m)}</div>`; };
+  $('#fpBtn', app).addEventListener('click', async () => {
+    const n = $('#fpNew', app).value; const issue = pwIssue(n); if (issue) return fail(issue);
+    if (n !== $('#fpNew2', app).value) return fail('The two passwords do not match.');
+    try {
+      await api('/api/auth/change-password', { method: 'POST', body: { current: $('#fpCur', app).value, next: n } });
+      const { user } = await api('/api/auth/me'); state.user = user; syncHeader(); toast('Password updated. Thank you!'); route();
+    } catch (e) { fail(e.message); }
+  });
+  $('#fpOut', app).addEventListener('click', async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* ignore */ } try { if (sessionStorage.getItem('lm_token')) sessionStorage.removeItem('lm_token'); else localStorage.removeItem('lm_token'); } catch { /* ignore */ } state.user = null; syncHeader(); go('#/'); });
+}
 async function route() {
   const raw = (location.hash || '#/').replace(/^#\/?/, '');
   const [pathPart, qs] = raw.split('?');
@@ -2618,6 +2664,7 @@ async function route() {
   document.title = SITE_TITLE;
   document.body.classList.toggle('hide-tabs', ['product', 'checkout', 'admin', 'login', 'register'].includes(root));
   renderTabbar(root);
+  if (state.user && state.user.mustChangePassword) { renderForcedPassword(app); return; }
   if (isAdmin() && ['cart', 'checkout', 'orders', 'wishlist'].includes(root)) { go('#/admin'); return; }
   try {
     if (root === 'home') await renderHome(app);

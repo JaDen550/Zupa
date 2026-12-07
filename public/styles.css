@@ -666,3 +666,15 @@ small.per{font-size:13px;font-weight:600;color:var(--muted);margin-left:4px}
 .oi-row .btn.sm{flex:none}
 .item-changes{background:#fff7ed;border-left:4px solid #f26a00;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:14px;line-height:1.55}
 [hidden]{display:none!important}
+
+/* icons */
+.ic{width:1em;height:1em;vertical-align:-.15em;display:inline-block;flex:none}
+.empty-state .big .ic{color:var(--brand);stroke-width:1.5;width:1em;height:1em}
+.why-card .ico .ic,.pay-method .ico .ic,.n-ico .ic{color:var(--brand)}
+.n-pop .n-ico .ic{color:#ffb300}
+.tl-dot .ic,.check .ic,.success-mark .ic{stroke-width:2.6}
+.vf-ico{width:64px;height:64px;border-radius:50%;background:#fff3e6;color:var(--brand);display:inline-flex;align-items:center;justify-content:center;font-size:30px}
+.vf-code{text-align:center;font-size:26px;letter-spacing:10px;font-weight:700}
+.fb-fab .ic{font-size:18px}
+@media (max-width:760px){.fb-fab::before{content:none!important}.fb-fab .ic{font-size:20px!important}}
+@media (max-width:760px){.fb-fab{justify-content:center}}

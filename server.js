@@ -8,6 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const app = express();
+if (typeof app.set === 'function') app.set('trust proxy', 1);   // behind Render's proxy: real visitor IPs for rate limits
 if (typeof app.disable === 'function') app.disable('x-powered-by');   // don't advertise the framework to scanners
 app.use((req, res, next) => {  // basic hardening headers
   res.removeHeader('X-Powered-By');
@@ -15,6 +16,9 @@ app.use((req, res, next) => {  // basic hardening headers
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'");
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   next();
 });
 const PORT = process.env.PORT || 3000;
@@ -252,6 +256,7 @@ function logAudit(req, action, target) {
   if (db.audit.length > 500) db.audit.splice(0, db.audit.length - 500);
 }
 
+const mailer = require('./mailer');
 /* ---------------- Auth ---------------- */
 function hashPw(pw, salt) {
   return crypto.scryptSync(pw, salt, 64).toString('hex');
@@ -289,6 +294,9 @@ function limited(req, name, max, windowMs) {
   if (!h || h.reset < now) { _hits.set(key, { n: 1, reset: now + windowMs }); return false; }
   return ++h.n > max;
 }
+setInterval(() => { const n = Date.now(); for (const [k, h] of _hits) if (h.reset < n) _hits.delete(k); }, 10 * 60000).unref();
+// Overall brake on write requests (orders, reviews, payments...) so one visitor cannot flood the store
+app.use('/api', (req, res, next) => (req.method !== 'GET' && req.method !== 'OPTIONS' && limited(req, 'writes', 240, 60000)) ? res.status(429).json({ error: 'Too many requests. Please slow down.' }) : next());
 const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 const normEmail = (e) => String(e || '').trim().toLowerCase();
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -299,9 +307,19 @@ function pwProblem(pw, isAdminAcct) {
   if (!/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) return 'Use at least one letter and one number in your password.';
   return null;
 }
+// An admin still using one of the well-known starter passwords must change it before using the admin area.
+const _weakMemo = new Map();
+const STARTER_PWS = ['admin123', 'password', 'admin', '12345678'];
+function weakAdmin(u) {
+  if (!u || u.role !== 'admin' || !u.passwordHash || !u.salt) return false;
+  const k = u.passwordHash;
+  if (!_weakMemo.has(k)) _weakMemo.set(k, STARTER_PWS.some((p) => safeEq(hashPw(p, u.salt), u.passwordHash)));
+  return _weakMemo.get(k);
+}
 function publicUser(u) {
   if (!u) return null;
   const { passwordHash, salt, reset, failedLogins, lockedUntil, viewed, ...rest } = u;
+  if (weakAdmin(u)) rest.mustChangePassword = true;
   return rest;
 }
 function auth(req, res, next) {
@@ -312,6 +330,7 @@ function auth(req, res, next) {
 }
 function adminOnly(req, res, next) {
   if (!req.user || req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required.' });
+  if (weakAdmin(req.user)) return res.status(403).json({ error: 'Please change the starter admin password first (Me > Change password).', code: 'weak-password' });
   next();
 }
 
@@ -414,23 +433,58 @@ app.post('/api/auth/register', (req, res) => {
   const pw = pwProblem(password); if (pw) return res.status(400).json({ error: pw });
   if (phone && !/^\+?[0-9 ]{8,15}$/.test(String(phone).trim())) return res.status(400).json({ error: 'Please enter a valid phone number.' });
   if (db.users.find((u) => u.email.toLowerCase() === email)) return res.status(400).json({ error: 'An account with that email already exists. Try signing in.' });
+  // Step 1 of 2: keep the sign-up pending and email a 6-digit code. The account only exists once the code is entered.
   const salt = crypto.randomBytes(16).toString('hex');
-  const user = {
-    id: uid('u'), name: String(name).trim().slice(0, 80), email,
-    phone: String(phone || '').trim(), city: '', role: 'customer', salt, passwordHash: hashPw(String(password), salt),
-    createdAt: new Date().toISOString()
-  };
+  const p = { name: String(name).trim().slice(0, 80), phone: String(phone || '').trim(), salt, passwordHash: hashPw(String(password), salt), createdAt: new Date().toISOString() };
+  issueSignupCode(email, p);
+  save();
+  res.json({ verify: true, email, message: 'We sent a 6-digit code to ' + email + '.' });
+});
+db.pendingSignups = db.pendingSignups || {};
+function issueSignupCode(email, p) {
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  const now = Date.now();
+  for (const k of Object.keys(db.pendingSignups)) if (db.pendingSignups[k].exp < now) delete db.pendingSignups[k];
+  const prev = db.pendingSignups[email];
+  db.pendingSignups[email] = { ...(p || prev), codeHash: sha(code + ':' + email), exp: now + 15 * 60000, tries: 0, sentAt: now, sends: (prev ? prev.sends || 1 : 0) + 1 };
+  const rec = db.pendingSignups[email];
+  if (mailer.configured()) mailer.sendMail({ to: email, ...mailer.verifyEmail(rec.name, code) }).catch((e) => console.error('[ZUPA] Could not send the verification email:', e.message));
+  else console.log(`\n[ZUPA] Sign-up verification code for ${email}: ${code}  (valid 15 minutes)\n`);
+}
+app.post('/api/auth/verify', (req, res) => {
+  if (limited(req, 'verify', 20, 60 * 60000)) return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
+  const email = normEmail(req.body && req.body.email);
+  const code = String((req.body && req.body.code) || '').trim();
+  const bad = { error: 'That code is incorrect or has expired. Check the code or request a new one.' };
+  const p = db.pendingSignups[email];
+  if (!p || p.exp < Date.now()) return res.status(400).json(bad);
+  if (p.tries >= 5) { delete db.pendingSignups[email]; save(); return res.status(400).json({ error: 'Too many wrong codes. Please sign up again.' }); }
+  if (!safeEq(sha(code + ':' + email), p.codeHash)) { p.tries++; save(); return res.status(400).json(bad); }
+  if (db.users.find((u) => u.email.toLowerCase() === email)) { delete db.pendingSignups[email]; save(); return res.status(400).json({ error: 'An account with that email already exists. Try signing in.' }); }
+  const user = { id: uid('u'), name: p.name, email, phone: p.phone, city: '', role: 'customer', salt: p.salt, passwordHash: p.passwordHash, createdAt: new Date().toISOString(), emailVerified: true };
   db.users.push(user);
+  delete db.pendingSignups[email];
   const token = tokenFor(user.id, { ua: req.headers['user-agent'] });
   save();
   res.json({ user: publicUser(user), token });
+});
+app.post('/api/auth/resend', (req, res) => {
+  if (limited(req, 'resend', 10, 60 * 60000)) return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+  const email = normEmail(req.body && req.body.email);
+  const p = db.pendingSignups[email];
+  if (p && p.exp > Date.now()) {
+    if (Date.now() - p.sentAt < 45000) return res.status(429).json({ error: 'Please wait a moment before asking for another code.' });
+    if ((p.sends || 1) >= 5) return res.status(429).json({ error: 'Too many codes sent. Please sign up again later.' });
+    issueSignupCode(email, null); save();
+  }
+  res.json({ ok: true, message: 'If that sign-up is waiting, a new code has been sent.' });
 });
 
 const MAX_FAILS = 5, LOCK_MIN = 15;
 app.post('/api/auth/login', (req, res) => {
   if (limited(req, 'login', 30, 15 * 60000)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes and try again.' });
   const email = normEmail(req.body && req.body.email);
-  const password = String((req.body && req.body.password) || '');
+  const password = String((req.body && req.body.password) || '').slice(0, 200);   // cap length so huge inputs cannot tie up the hasher
   const user = db.users.find((u) => u.email.toLowerCase() === email && !u.deletedAt);
   if (user && user.lockedUntil && user.lockedUntil > Date.now()) {
     const mins = Math.ceil((user.lockedUntil - Date.now()) / 60000);
@@ -466,7 +520,6 @@ app.post('/api/auth/change-password', auth, (req, res) => {
 
 /* Forgot password. With an email provider set up (see mailer.js) the 6-digit code is emailed.
    Without one, the code is printed in the server console instead (local testing only). */
-const mailer = require('./mailer');
 /* Order alerts: the owner(s) get an email for every new order and every payment a customer submits, and the customer gets a
    confirmation. Never blocks or fails an order: errors are only logged (without any keys). */
 const alertTargets = () => {
@@ -768,7 +821,8 @@ app.post('/api/payments/:id/submit-reference', auth, (req, res) => {
 
 /* ---------------- Coupons (public check) ---------------- */
 app.get('/api/coupons/validate', (req, res) => {
-  const code = String(req.query.code || '').toUpperCase();
+  if (limited(req, 'coupon', 30, 10 * 60000)) return res.status(429).json({ error: 'Too many coupon attempts. Please wait a few minutes.' });
+  const code = String(req.query.code || '').toUpperCase().slice(0, 40);
   const c = db.coupons.find((x) => x.code === code && x.active);
   if (!c) return res.status(404).json({ error: 'Invalid coupon code.' });
   res.json({ code: c.code, percent: c.percent });
@@ -1178,7 +1232,7 @@ app.put('/api/admin/orders/:id', (req, res) => {
     if (status === 'delivered') {
       // app notification first; the email only follows after 24 hours if they have not pressed Received
       o.deliveredAt = nowIso;
-      notifyUser(o.userId, { type: 'delivered', orderId: o.id, title: 'Your order has arrived 📦', body: `Order ${o.id} was marked as delivered. Please tap Received to confirm you have it.`, link: '#/order/' + o.id });
+      notifyUser(o.userId, { type: 'delivered', orderId: o.id, title: 'Your order has arrived', body: `Order ${o.id} was marked as delivered. Please tap Received to confirm you have it.`, link: '#/order/' + o.id });
     } else emailStatus(o, status);
   }
   save();

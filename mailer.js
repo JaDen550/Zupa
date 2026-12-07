@@ -48,6 +48,18 @@ function resetEmail(name, code) {
   return { subject: 'Your ZUPA password reset code', text, html };
 }
 
+function verifyEmail(name, code) {
+  const text = `Hi ${name || 'there'},\n\nWelcome to ZUPA! Your verification code is ${code}.\nIt works for 15 minutes. If you did not sign up, ignore this email.\n\nZUPA - Your everyday shopping destination.`;
+  const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#2b2b2b">
+  ${logoHead()}
+  <p>Hi ${esc(name || 'there')},</p>
+  <p>Welcome to ZUPA! Enter this code to finish creating your account:</p>
+  <p style="font-size:32px;letter-spacing:6px;font-weight:700;background:#fff4e6;padding:14px 18px;border-radius:10px;display:inline-block;margin:6px 0">${esc(code)}</p>
+  <p>It works for <b>15 minutes</b>. If you did not sign up, ignore this email and nothing will be created.</p>
+  <p style="color:#888;font-size:12px">ZUPA - Your everyday shopping destination.</p></div>`;
+  return { subject: 'Your ZUPA verification code', text, html };
+}
+
 /* ---- order / payment notification emails ---- */
 const le = (usd, rate) => 'Le ' + (Math.round(usd * rate * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const METHOD = { momo: 'Mobile money', bank: 'Bank transfer', cod: 'Cash on delivery' };
@@ -163,7 +175,7 @@ function receiveReminderEmail(o, name) {
   const html = wrap(`<h3 style="margin:0 0 6px">Did your order arrive?</h3><p>Hi ${esc(name || 'there')},</p><p>Your order <b>${esc(o.id)}</b> was delivered yesterday. Please tap the button below and press <b>Received</b> so we know it reached you safely.</p><p style="margin:18px 0"><a href="${esc(link)}" style="background:#e8590c;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:700;display:inline-block">Open my order</a></p><p style="color:#666;font-size:13px">If something is wrong with your order, reply to this email and we will help.</p>`);
   return { subject, text, html };
 }
-const KIND = { bug: '🐞 Something is broken', idea: '💡 Idea', confusing: '😕 Confusing', love: '❤️ Love it' };
+const KIND = { bug: 'Something is broken', idea: 'Idea', confusing: 'Confusing', love: 'Love it' };
 function feedbackAlert(f) {
   const subject = `ZUPA feedback: ${KIND[f.kind] || f.kind}`;
   const meta = [f.name && `From: ${f.name}`, f.contact && `Contact: ${f.contact}`, f.page && `Page: ${f.page}`, f.device && `Device: ${f.device}`].filter(Boolean);
@@ -171,7 +183,7 @@ function feedbackAlert(f) {
   return { subject, text, html: wrap(`<h3 style="margin:0 0 6px">${esc(KIND[f.kind] || f.kind)}</h3><p style="white-space:pre-wrap">${esc(f.message)}</p><p style="color:#666;font-size:13px">${meta.map(esc).join('<br>')}</p><p>See all feedback in <b>Admin &gt; Feedback</b>.</p>`) };
 }
 function testEmail() {
-  return { subject: 'ZUPA test email', text: 'This is a test. Order alerts will arrive at this address.', html: wrap('<p>This is a test. Order alerts will arrive at this address. ✅</p>') };
+  return { subject: 'ZUPA test email', text: 'This is a test. Order alerts will arrive at this address.', html: wrap('<p>This is a test. Order alerts will arrive at this address.</p>') };
 }
 
-module.exports = { configured, sendMail, resetEmail, parseFrom, newOrderAlert, paymentSubmittedAlert, orderConfirmation, orderStatusEmail, itemChangeEmail, receiveReminderEmail, feedbackAlert, testEmail };
+module.exports = { configured, sendMail, resetEmail, verifyEmail, parseFrom, newOrderAlert, paymentSubmittedAlert, orderConfirmation, orderStatusEmail, itemChangeEmail, receiveReminderEmail, feedbackAlert, testEmail };
