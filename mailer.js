@@ -62,7 +62,7 @@ function verifyEmail(name, code) {
 
 /* ---- order / payment notification emails ---- */
 const le = (usd, rate) => 'Le ' + (Math.round(usd * rate * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const METHOD = { monime: 'Card / mobile money (Monime)', momo: 'Mobile money', bank: 'Bank transfer', cod: 'Cash on delivery' };
+const METHOD = { monime: 'Card / mobile money', momo: 'Mobile money', bank: 'Bank transfer', cod: 'Cash on delivery' };
 function itemLines(o) {
   return (o.items || []).map((i) => `${i.qty} x ${i.name}${i.size ? ' (' + i.size + ')' : ''}${i.unit ? ' [' + i.unit + ' of ' + (i.unitQty || 1) + ']' : ''} - ${le(i.priceUSD * i.qty, o.exchangeRate)}`);
 }

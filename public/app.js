@@ -8,7 +8,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const FALLBACK_IMG = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 200 200%22%3E%3Crect width=%22200%22 height=%22200%22 fill=%22%23fff1e6%22/%3E%3Ccircle cx=%22100%22 cy=%22100%22 r=%2252%22 fill=%22%23ea580c%22/%3E%3Ctext x=%22100%22 y=%22115%22 font-family=%22Arial%22 font-size=%2238%22 font-weight=%22bold%22 fill=%22white%22 text-anchor=%22middle%22%3EZ%3C/text%3E%3C/svg%3E";
 
 const METHOD = {
-  monime: { label: 'Card / mobile money (Monime)', icon: '💳' },
+  monime: { label: 'Card / mobile money', icon: '💳' },
   card: { label: 'Card payment', icon: '💳' },
   momo: { label: 'Mobile Money', icon: '📱' },
   bank: { label: 'Bank transfer', icon: '🏦' },
@@ -902,7 +902,7 @@ async function renderCheckout(app) {
   </div>`;
 
   const HINTS = {
-    monime: 'You will be taken to our secure payment partner, Monime, where you get a short code to dial on your phone to pay with mobile money. We never see your PIN. Your order is confirmed automatically once you pay.',
+    monime: 'You will be taken to our secure payment page, where you get a short code to dial on your phone to pay with mobile money. We never see your PIN. Your order is confirmed automatically once you pay.',
     momo: 'After placing your order, send the total to our mobile money number and enter the transaction ID. Our team verifies it, then your order moves forward.',
     '': ''
   };
@@ -2175,7 +2175,7 @@ async function adminPayments(c) {
             <td>${pill(p.status)}</td>
             <td style="max-width:230px"><span style="font-size:12.5px;color:var(--muted)">${esc(p.reference || '—')}${p.note ? '<br>' + esc(p.note) : ''}</span></td>
             <td><div class="actions">
-              ${p.method === 'monime' && p.status === 'pending' ? '<span style="font-size:12.5px;color:var(--muted)">Waiting for the customer to pay on Monime</span>' : ['pending', 'submitted'].includes(p.status) ? `
+              ${p.method === 'monime' && p.status === 'pending' ? '<span style="font-size:12.5px;color:var(--muted)">Waiting for the customer to pay online</span>' : ['pending', 'submitted'].includes(p.status) ? `
                 <button class="btn sm" data-ok="${esc(p.id)}">✓ Complete</button>
                 <button class="btn danger sm" data-no="${esc(p.id)}">✗ Reject</button>` : '<span style="font-size:12.5px;color:var(--muted)">—</span>'}
             </div></td>
@@ -2690,6 +2690,7 @@ function renderForcedPassword(app) {
   $('#fpOut', app).addEventListener('click', async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* ignore */ } try { if (sessionStorage.getItem('lm_token')) sessionStorage.removeItem('lm_token'); else localStorage.removeItem('lm_token'); } catch { /* ignore */ } state.user = null; syncHeader(); go('#/'); });
 }
 async function route() {
+  try { const f = sessionStorage.getItem('zupa_flash'); if (f) { sessionStorage.removeItem('zupa_flash'); setTimeout(() => toast(f), 300); } } catch { /* ignore */ }
   const raw = (location.hash || '#/').replace(/^#\/?/, '');
   const [pathPart, qs] = raw.split('?');
   const parts = pathPart.split('/').filter(Boolean);

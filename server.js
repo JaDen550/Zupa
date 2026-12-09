@@ -34,6 +34,24 @@ app.use((req, res, next) => {
 });
 app.use('/api/admin/upload', express.json({ limit: '8mb' }));
 app.use('/api/admin/products/bulk', express.json({ limit: '3mb' }));
+// Where Monime sends the customer after paying or cancelling. Monime may use GET or POST and mangles '#' in addresses, so this plain
+// address answers with a small page that moves them on. It sits before the JSON parser so an odd request body can never make it hang.
+function payReturn(req, res) {
+  const order = String((req.query && req.query.order) || '');
+  const ok = /^[A-Za-z0-9-]{3,30}$/.test(order);
+  const paid = !!(req.query && req.query.paid);
+  const to = !ok ? '/#/orders' : paid ? `/#/order/${order}?paid=1` : '/#/shop';
+  const flash = paid || !ok ? '' : 'Payment cancelled. Your items are still in your cart.';
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZUPA</title>
+<meta http-equiv="refresh" content="1;url=${to}"></head><body style="font-family:Arial,sans-serif;text-align:center;padding:60px 20px;color:#333">
+<p>Taking you back to ZUPA…</p><p><a href="${to}">Tap here if nothing happens</a></p>
+<script>try{${flash ? `sessionStorage.setItem('zupa_flash',${JSON.stringify(flash)});` : ''}}catch(e){}location.replace(${JSON.stringify(to)});</script></body></html>`);
+}
+app.get('/pay/return', payReturn);
+app.post('/pay/return', payReturn);
 app.use(express.json({ limit: '1mb', verify: (req, res, buf) => { if (req.url && req.url.startsWith('/api/monime/webhook')) req.rawBody = buf.toString('utf8'); } }));
 app.use(express.static(path.join(__dirname, 'public'), { etag: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
@@ -742,7 +760,7 @@ app.post('/api/orders', auth, (req, res) => {
     payment = {
       id: uid('PAY'), orderId, amountUSD: totalUSD, currency: 'USD', exchangeRate: s.exchangeRate, method,
       side: 'client', status: 'pending', reference: '',
-      note: method === 'monime' ? 'Awaiting online payment (Monime)' : method === 'momo' ? 'Awaiting mobile money transaction ID' : 'Awaiting transfer reference', createdAt: nowIso, updatedAt: nowIso
+      note: method === 'monime' ? 'Awaiting online payment' : method === 'momo' ? 'Awaiting mobile money transaction ID' : 'Awaiting transfer reference', createdAt: nowIso, updatedAt: nowIso
     };
     db.payments.push(payment);
   } // cod: no payment record until delivered / admin records it
@@ -778,7 +796,7 @@ app.post('/api/orders/:id/payment-method', auth, (req, res) => {
     payment = {
       id: uid('PAY'), orderId: order.id, amountUSD: order.totalUSD, currency: 'USD', exchangeRate: order.exchangeRate, method,
       side: 'client', status: 'pending', reference: '',
-      note: method === 'monime' ? 'Awaiting online payment (Monime)' : method === 'momo' ? 'Awaiting mobile money transaction ID' : 'Awaiting transfer reference', createdAt: nowIso, updatedAt: nowIso
+      note: method === 'monime' ? 'Awaiting online payment' : method === 'momo' ? 'Awaiting mobile money transaction ID' : 'Awaiting transfer reference', createdAt: nowIso, updatedAt: nowIso
     };
     db.payments.push(payment);
   }
@@ -812,7 +830,7 @@ const sessionIds = (p) => [p.sessionId, ...(p.sessionIds || [])].filter(Boolean)
 function monimePaid(o, pay, sess) {
   if (pay.status === 'completed') return;
   const nowIso = new Date().toISOString();
-  pay.status = 'completed'; pay.reference = String(sess.orderNumber || sess.id || ''); pay.note = 'Paid online via Monime'; pay.verified = true; pay.updatedAt = nowIso;
+  pay.status = 'completed'; pay.reference = String(sess.orderNumber || sess.id || ''); pay.note = 'Paid online'; pay.verified = true; pay.updatedAt = nowIso;
   o.paymentStatus = 'paid'; if (o.status === 'awaiting_payment') o.status = 'paid'; o.updatedAt = nowIso;
   if (o.status === 'cancelled') { startRefund(o); }   // money arrived for an order we had already cancelled: it must go back
   notifyUser(o.userId, { type: 'order', orderId: o.id, title: 'Payment received', body: `We received your payment for order ${o.id}. Thank you!`, link: '#/order/' + o.id });
@@ -839,7 +857,7 @@ app.post('/api/orders/:id/monime/start', auth, async (req, res) => {
     if (!o || o.userId !== req.user.id) return res.status(404).json({ error: 'Order not found.' });
     if (o.paymentMethod !== 'monime' || o.status !== 'awaiting_payment' || o.paymentStatus !== 'unpaid') return res.status(400).json({ error: 'This order is not waiting for an online payment.' });
     let pay = db.payments.find((p) => p.orderId === o.id && p.side === 'client' && p.method === 'monime' && p.status === 'pending');
-    if (!pay) { pay = { id: uid('PAY'), orderId: o.id, amountUSD: o.totalUSD, currency: 'USD', exchangeRate: o.exchangeRate, method: 'monime', side: 'client', status: 'pending', reference: '', note: 'Awaiting online payment (Monime)', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; db.payments.push(pay); }
+    if (!pay) { pay = { id: uid('PAY'), orderId: o.id, amountUSD: o.totalUSD, currency: 'USD', exchangeRate: o.exchangeRate, method: 'monime', side: 'client', status: 'pending', reference: '', note: 'Awaiting online payment', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; db.payments.push(pay); }
     pay.attempts = (pay.attempts || 0) + 1;
     const site = siteBase(req);
     const names = o.items.map((i) => `${i.qty}x ${i.name}`).join(', ');
@@ -848,7 +866,7 @@ app.post('/api/orders/:id/monime/start', auth, async (req, res) => {
       description: names.slice(0, 1000),
       reference: o.id,
       successUrl: `${site}/pay/return?order=${encodeURIComponent(o.id)}&paid=1`,
-      cancelUrl: `${site}/pay/return?order=${encodeURIComponent(o.id)}`,
+      cancelUrl: `${site}/pay/return?order=${encodeURIComponent(o.id)}&cancelled=1`,
       lineItems: [{ type: 'custom', name: `ZUPA order ${o.id}`, description: names.slice(0, 100), price: { currency: 'SLE', value: leMinor(o) }, quantity: 1 }],
       brandingOptions: { primaryColor: '#E8590C' },
       metadata: { orderId: o.id, paymentId: pay.id }
@@ -869,17 +887,6 @@ app.post('/api/orders/:id/monime/check', auth, async (req, res) => {
     res.json({ paid, status: o.status, paymentStatus: o.paymentStatus });
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
-// Monime sends the customer back here (it may use GET or POST, and it mangles '#' in addresses), so this plain address
-// bounces them on to their order page.
-function payReturn(req, res) {
-  const order = String((req.query && req.query.order) || '');
-  const ok = /^[A-Za-z0-9-]{3,30}$/.test(order);
-  res.statusCode = 303;
-  res.setHeader('Location', ok ? `/#/order/${order}${req.query.paid ? '?paid=1' : ''}` : '/#/orders');
-  res.end();
-}
-app.get('/pay/return', payReturn);
-app.post('/pay/return', payReturn);
 app.post('/api/monime/webhook', (req, res) => {
   const secret = process.env.MONIME_WEBHOOK_SECRET; const raw = req.rawBody;
   const sig = String(req.headers['monime-signature'] || '');
