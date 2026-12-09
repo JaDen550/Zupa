@@ -8,6 +8,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const FALLBACK_IMG = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 200 200%22%3E%3Crect width=%22200%22 height=%22200%22 fill=%22%23fff1e6%22/%3E%3Ccircle cx=%22100%22 cy=%22100%22 r=%2252%22 fill=%22%23ea580c%22/%3E%3Ctext x=%22100%22 y=%22115%22 font-family=%22Arial%22 font-size=%2238%22 font-weight=%22bold%22 fill=%22white%22 text-anchor=%22middle%22%3EZ%3C/text%3E%3C/svg%3E";
 
 const METHOD = {
+  monime: { label: 'Card / mobile money (Monime)', icon: '💳' },
   card: { label: 'Card payment', icon: '💳' },
   momo: { label: 'Mobile Money', icon: '📱' },
   bank: { label: 'Bank transfer', icon: '🏦' },
@@ -168,7 +169,7 @@ const AVATARS = [
   ['heart', '❤️', '#fecdd3'], ['rocket', '🚀', '#ddd6fe'], ['crown', '👑', '#fcd34d'], ['flame', '🔥', '#fdba74']
 ];
 function avatarBubble(u, px) {
-  const a = u && AVATARS.find(x => x[0] === u.avatar);
+  const a = null;   // initials only
   const base = `width:${px}px;height:${px}px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;`;
   if (a) return `<span class="av-bubble" style="${base}background:${a[2]};font-size:${Math.round(px * 0.58)}px;line-height:1">${a[1]}</span>`;
   const ini = u && u.name ? u.name.trim().charAt(0).toUpperCase() : '👤';
@@ -181,6 +182,7 @@ function syncHeader() {
   document.body.classList.toggle('is-guest', !state.user);
   $('#userLabel').textContent = state.user ? state.user.name.split(' ')[0] : 'Sign in';
   $('#adminNav').hidden = !(state.user && state.user.role === 'admin');
+  const fa = $('#footAdmin'); if (fa) fa.hidden = !(state.user && state.user.role === 'admin');
   updateBadges();
   if (typeof syncBeta === 'function' && state.settings) syncBeta();
   if (typeof renderTabbar === 'function') renderTabbar();
@@ -836,7 +838,7 @@ async function renderCheckout(app) {
   const pd = state.settings.paymentDetails || { bank: {}, momo: [] };
   const momoOpts = (pd.momo || []).filter(m => m.number);
   const bankOk = !!(pd.bank && pd.bank.bankName && pd.bank.accountName && pd.bank.accountNumber);
-  const AVAIL = (state.settings.paymentMethods || ['momo']).filter(m => m !== 'momo' || momoOpts.length);
+  const AVAIL = (state.settings.paymentMethods || []).filter(m => m !== 'momo' || momoOpts.length);
   checkoutState = { method: AVAIL.includes(checkoutState.method) ? checkoutState.method : AVAIL[0] || '', coupon: checkoutState.coupon, zone: zonesOf().some(z => z.name === checkoutState.zone) ? checkoutState.zone : zonesOf()[0].name };
 
   app.innerHTML = `
@@ -870,6 +872,7 @@ async function renderCheckout(app) {
         <div class="panel">
           <h2>2 · Payment method</h2>
           <div class="pay-methods" id="payMethods">
+            ${AVAIL.includes('monime') ? `<button class="pay-method" data-m="monime"><span class="ico">💳</span><b>Card or mobile money</b><span>Visa, Mastercard, Orange Money, Afrimoney</span></button>` : ''}
             ${momoOpts.length ? `<button class="pay-method" data-m="momo"><span class="ico">📱</span><b>Mobile Money</b><span>${esc(momoOpts.map(m => m.provider).join(', '))}</span></button>` : ''}
             ${AVAIL.length ? '' : '<div class="error-text">Online payments are being set up. Please check back soon.</div>'}
           </div>
@@ -899,6 +902,7 @@ async function renderCheckout(app) {
   </div>`;
 
   const HINTS = {
+    monime: 'You will be taken to our secure payment partner, Monime, to pay by card or mobile money. We never see your card number or wallet PIN. Your order is confirmed automatically once you pay.',
     momo: 'After placing your order, send the total to our mobile money number and enter the transaction ID. Our team verifies it, then your order moves forward.',
     '': ''
   };
@@ -974,7 +978,11 @@ async function renderCheckout(app) {
       checkoutState.coupon = null;
       await refreshProducts();
       toast('Order ' + order.id + ' placed 🎉');
-      if (payment && (payment.method === 'momo' || payment.method === 'bank')) {
+      if (payment && payment.method === 'monime') {
+        toast('Order ' + order.id + ' placed. Taking you to secure payment…');
+        try { const r = await api('/api/orders/' + encodeURIComponent(order.id) + '/monime/start', { method: 'POST', body: {} }); location.href = r.url; return; }
+        catch (e) { toast(e.message, 'warn'); go('#/order/' + order.id); }
+      } else if (payment && (payment.method === 'momo' || payment.method === 'bank')) {
         openTransferModal(payment, order);
       } else {
         go('#/order/' + order.id);
@@ -1082,8 +1090,18 @@ async function renderOrders(app) {
   }));
 }
 
-async function renderOrder(app, id) {
+async function renderOrder(app, id, params) {
   if (!requireUser('order/' + id)) return;
+  if (params && params.get('paid')) {   // back from Monime: confirm with the server, which asks Monime directly
+    history.replaceState(null, '', '#/order/' + id);
+    app.innerHTML = '<div class="container page"><div class="empty-state"><div class="big">⏳</div><h3>Confirming your payment…</h3><p>This takes a few seconds.</p></div></div>';
+    let paid = false;
+    for (let i = 0; i < 4 && !paid; i++) {
+      try { paid = (await api('/api/orders/' + encodeURIComponent(id) + '/monime/check', { method: 'POST', body: {} })).paid; } catch { /* try again */ }
+      if (!paid) await new Promise(r => setTimeout(r, 2500));
+    }
+    toast(paid ? 'Payment received. Thank you!' : 'We have not received your payment yet. If you paid, it will appear shortly.', paid ? '' : 'warn');
+  }
   let o;
   try { o = await api('/api/orders/' + encodeURIComponent(id)); }
   catch (e) {
@@ -1150,6 +1168,13 @@ async function renderOrder(app, id) {
           </div>`;
         })()}
 
+        ${activePay && activePay.method === 'monime' && o.status === 'awaiting_payment' ? `
+        <div class="panel" id="payPanel">
+          <h2>💳 Complete your payment</h2>
+          <p style="font-size:14px;color:var(--muted);margin:0 0 12px">Pay by card or mobile money on our secure payment partner's page. Your order is confirmed automatically once you pay.</p>
+          <button class="btn block lg" id="monimePay">Pay ${money(o.totalUSD, o.exchangeRate)} now</button>
+          <div id="monimeErr"></div>
+        </div>` : ''}
         ${activePay && ['bank', 'momo'].includes(activePay.method) && o.status === 'awaiting_payment' ? `
         <div class="panel" id="payPanel">
           <h2>${activePay.method === 'momo' ? '📱 Pay with mobile money' : '🏦 Pay by bank transfer'}</h2>
@@ -1159,6 +1184,7 @@ async function renderOrder(app, id) {
         </div>` : ''}
 
         <div class="panel">
+          ${(o.itemRefunds || []).length ? `<div class="item-changes"><b>Changes to your order</b>${o.itemRefunds.map(r => `<div>${r.qty > 1 ? r.qty + ' × ' : ''}${esc(r.name)} was removed (${esc(String(r.reason).toLowerCase())}).${r.status === 'pending' ? ` We will refund <b>${money(r.amountUSD, r.exchangeRate)}</b> to ${esc(r.to)} by <b>${fmtDay(r.due)}</b>.` : r.status === 'sent' ? ` Refund of <b>${money(r.amountUSD, r.exchangeRate)}</b> sent ${fmtDate(r.sentAt)}${r.sentRef ? ' (ID ' + esc(r.sentRef) + ')' : ''}.` : ''}</div>`).join('')}</div>` : ''}
           <h2>Items (${o.items.length})</h2>
           ${o.items.map(it => `
             <div class="item-line">
@@ -1202,8 +1228,9 @@ async function renderOrder(app, id) {
           if (!canSwitch) return '';
           const pd = state.settings.paymentDetails || { bank: {}, momo: [] };
           const opts = [
-            ...((pd.momo || []).some(m => m.number) ? [['momo', '📱 Mobile money']] : []),
-          ].filter(x => x[0] !== o.paymentMethod && (state.settings.paymentMethods || ['momo']).includes(x[0]));
+            ...((state.settings.paymentMethods || []).includes('monime') ? [['monime', '💳 Card or mobile money']] : []),
+            ...((pd.momo || []).some(m => m.number) ? [['momo', '📱 Send mobile money to our number']] : []),
+          ].filter(x => x[0] !== o.paymentMethod && (state.settings.paymentMethods || []).includes(x[0]));
           return opts.length ? `<div class="panel" id="methodPanel"><h3>Change payment method</h3>
             <p style="font-size:13.5px;color:var(--muted);margin-bottom:10px">Not paid yet? You can switch before you send any money.</p>
             <div style="display:flex;flex-direction:column;gap:8px">${opts.map(x => `<button class="btn ghost block" data-newm="${x[0]}">${x[1]}</button>`).join('')}</div></div>` : '';
@@ -1230,6 +1257,12 @@ async function renderOrder(app, id) {
       if (payment) { const pn = $('#payPanel', app); if (pn) pn.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     } catch (e) { toast(e.message, 'err'); b.disabled = false; }
   }));
+  const mp = $('#monimePay', app);
+  if (mp) mp.addEventListener('click', async () => {
+    mp.disabled = true; mp.textContent = 'Opening secure payment…';
+    try { const r = await api('/api/orders/' + encodeURIComponent(o.id) + '/monime/start', { method: 'POST', body: {} }); location.href = r.url; }
+    catch (e) { mp.disabled = false; mp.textContent = 'Try again'; $('#monimeErr', app).innerHTML = `<div class="error-text" style="margin-top:10px">${esc(e.message)}</div>`; }
+  });
   if ($('#trSubmit', app)) wireTransfer($('#payPanel', app), activePay, () => { toast('Submitted — awaiting verification ⏳', 'warn'); renderOrder(app, id); });
   guardImages(app);
 }
@@ -1409,11 +1442,12 @@ function renderLogin(app, params, tab = 'login') {
       if ($('#rgPass', body).value !== $('#rgPass2', body).value) return fail('The two passwords do not match.', '#rgPass2');
       const btn = $('#rgBtn', body); btn.disabled = true; btn.textContent = 'Creating…';
       try {
-        const { user, token } = await api('/api/auth/register', {
+        const r = await api('/api/auth/register', {
           method: 'POST', body: { name: v('#rgName'), email: v('#rgEmail'), phone: v('#rgPhone'), password: $('#rgPass', body).value }
         });
-        store.saveToken(token, user.role); state.user = user; syncHeader();
-        toast('Account created — welcome to ZUPA! 🎉');
+        if (r.verify) return drawVerify(r.email);
+        store.saveToken(r.token, r.user.role); state.user = r.user; syncHeader();
+        toast('Account created. Welcome to ZUPA!');
         go(next ? '#/' + next : '#/');
       } catch (e) {
         fail(e.message);
@@ -1421,6 +1455,30 @@ function renderLogin(app, params, tab = 'login') {
       }
     };
     $('#rgBtn', body).addEventListener('click', submit); onEnter(body, submit);
+  }
+  function drawVerify(email) {
+    $('.auth-tabs', app).style.display = 'none';
+    body.innerHTML = `<div style="text-align:center"><div class="vf-ico">${ic('mail', 34)}</div><h2 style="margin:6px 0">Check your email</h2>
+      <p style="color:var(--muted);margin:0 0 14px">We sent a 6-digit code to<br><b>${esc(email)}</b></p></div>
+      <div class="field"><label for="vfCode">Verification code</label><input id="vfCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" class="vf-code"></div>
+      <div id="authErr"></div><button class="btn block lg" id="vfBtn">Verify and create account</button>
+      <p style="text-align:center;margin:12px 0 0;font-size:13.5px"><button class="link-btn" id="vfResend" type="button">Send a new code</button> · <button class="link-btn" id="vfBack" type="button">Change email</button></p>`;
+    const err = $('#authErr', body); const fail = (m) => { err.innerHTML = `<div class="error-text">${esc(m)}</div>`; };
+    $('#vfCode', body).focus();
+    const go2 = async () => {
+      const code = $('#vfCode', body).value.replace(/\D/g, '');
+      if (code.length !== 6) return fail('Enter the 6-digit code from the email.');
+      const btn = $('#vfBtn', body); btn.disabled = true; btn.textContent = 'Checking…';
+      try {
+        const r = await api('/api/auth/verify', { method: 'POST', body: { email, code } });
+        store.saveToken(r.token, r.user.role); state.user = r.user; syncHeader();
+        toast('Account created. Welcome to ZUPA!'); go(next ? '#/' + next : '#/');
+      } catch (e) { fail(e.message); btn.disabled = false; btn.textContent = 'Verify and create account'; }
+    };
+    $('#vfBtn', body).addEventListener('click', go2); onEnter(body, go2);
+    $('#vfCode', body).addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); if (e.target.value.length === 6) go2(); });
+    $('#vfResend', body).addEventListener('click', async () => { try { await api('/api/auth/resend', { method: 'POST', body: { email } }); err.innerHTML = '<div class="ok-text">A new code is on its way.</div>'; } catch (e) { fail(e.message); } });
+    $('#vfBack', body).addEventListener('click', () => { $('.auth-tabs', app).style.display = ''; drawRegister(); });
   }
   $('#tabLogin', app).addEventListener('click', () => { $('#tabLogin', app).classList.add('on'); $('#tabReg', app).classList.remove('on'); drawLogin(); });
   $('#tabReg', app).addEventListener('click', () => { $('#tabReg', app).classList.add('on'); $('#tabLogin', app).classList.remove('on'); drawRegister(); });
@@ -1891,15 +1949,53 @@ async function adminProducts(c) {
 
 let adminOrderFilter = 'all';
 const itemLines = (o) => (o.items || []).map(i => `<div class="oi-row"><img src="${esc(i.image || '')}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(i.name)}</b><small>${i.size ? 'Size ' + esc(i.size) + ' · ' : ''}${i.unit ? esc(i.unitQty || 1) + ' ' + esc(i.unit) + ' · ' : ''}${money(i.priceUSD, o.exchangeRate)} each</small></div><span class="oi-q">× ${i.qty}</span><b class="oi-t">${money(i.priceUSD * i.qty, o.exchangeRate)}</b></div>`).join('');
-function orderDetailModal(o) {
+const EDITABLE = ['awaiting_payment', 'paid', 'processing'];
+const refundRows = (o) => (o.itemRefunds || []).map(r => `<div class="oi-ref"><div><b>${esc(r.name)}</b> × ${r.qty} removed <span class="oi-why">${esc(r.reason)}</span>
+  ${r.status === 'pending' ? `<br>Refund <b>${money(r.amountUSD, r.exchangeRate)}</b> to ${esc(r.to)} · due ${fmtDay(r.due)}${r.verified ? '' : ' <span style="color:var(--danger,#c92a2a)">(payment not verified yet)</span>'}` : r.status === 'sent' ? `<br>Refund ${money(r.amountUSD, r.exchangeRate)} sent ${fmtDate(r.sentAt)} · ID ${esc(r.sentRef)}` : '<br>Not paid, so nothing to refund'}</div>
+  ${r.status === 'pending' ? `<button class="btn gold sm" data-irsent="${esc(r.id)}">Mark sent</button>` : ''}</div>`).join('');
+function orderDetailModal(o, onChange) {
   const a = o.address || {};
+  const canEdit = EDITABLE.includes(o.status) && o.items.reduce((n, i) => n + i.qty, 0) > 1;
+  const reopen = async () => { const fresh = (await api('/api/admin/orders')).find(x => x.id === o.id); closeModal(); if (fresh) orderDetailModal(fresh, onChange); if (onChange) onChange(); };
   openModal(`<div class="modal-head"><h3>Order #${esc(o.id)}</h3><button class="modal-x">✕</button></div>
     <div class="modal-body">
       <p style="margin:0 0 10px">${pill(o.status)} ${pill(o.paymentStatus)} <span style="font-size:12px;color:var(--muted)">${fmtDate(o.createdAt)}</span></p>
-      ${itemLines(o)}
+      ${(o.items || []).map((i, n) => `<div class="oi-row"><img src="${esc(i.image || '')}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(i.name)}</b><small>${i.size ? 'Size ' + esc(i.size) + ' · ' : ''}${i.unit ? esc(i.unitQty || 1) + ' ' + esc(i.unit) + ' · ' : ''}${money(i.priceUSD, o.exchangeRate)} each</small></div><span class="oi-q">× ${i.qty}</span><b class="oi-t">${money(i.priceUSD * i.qty, o.exchangeRate)}</b>${canEdit ? `<button class="btn ghost sm" data-rm="${n}">Remove</button>` : ''}</div>`).join('')}
+      ${canEdit ? '<p class="oi-hint">Item out of stock? Press <b>Remove</b>. The total is reduced and, if the customer already paid, a refund for that item is created.</p>' : ''}
+      ${refundRows(o) ? `<div class="oi-refs"><b>Changes to this order</b>${refundRows(o)}</div>` : ''}
       <div class="oi-sum"><span>Total${o.shippingUSD ? '' : ' (free delivery)'}</span><b>${money(o.totalUSD, o.exchangeRate)}</b></div>
       <div class="oi-addr"><b>Deliver to</b><br>${esc(a.fullName || '')}<br>${esc(a.line1 || '')}${a.city ? ', ' + esc(a.city) : ''}${a.zone ? ' (' + esc(a.zone) + ')' : ''}<br>📞 ${esc(a.phone || '')}</div>
     </div>`);
+  const m = $('#modalRoot .modal-backdrop:last-child');
+  $$('[data-rm]', m).forEach(b => b.addEventListener('click', () => {
+    const it = o.items[+b.dataset.rm];
+    const pm = openModal(`<div class="modal-head"><h3>Remove item</h3><button class="modal-x">✕</button></div>
+      <div class="modal-body"><p style="margin-top:0"><b>${esc(it.name)}</b>${it.size ? ' (size ' + esc(it.size) + ')' : ''} · ${money(it.priceUSD, o.exchangeRate)} each</p>
+      <div class="field"><label>How many to remove</label><input id="rmQty" type="number" min="1" max="${it.qty}" value="${it.qty}"></div>
+      <div class="field"><label>Reason (the customer sees this)</label><select id="rmWhy"><option>Out of stock</option><option>Damaged</option><option>Could not be sourced</option><option>Other</option></select></div>
+      <label style="display:flex;gap:8px;align-items:center;margin:6px 0 12px;font-size:14px"><input type="checkbox" id="rmStock"> Put the units back in stock</label>
+      <p id="rmPrev" class="oi-hint"></p><div id="rmErr"></div>
+      <button class="btn block danger" id="rmGo">Remove and notify customer</button></div>`);
+    const prev = () => { const q = Math.max(1, Math.min(it.qty, parseInt($('#rmQty', pm).value, 10) || 1)); const ratio = o.subtotalUSD > 0 ? o.discountUSD / o.subtotalUSD : 0; $('#rmPrev', pm).innerHTML = `The order total drops by about <b>${money(round2(it.priceUSD * q * (1 - ratio)), o.exchangeRate)}</b>. Delivery stays as quoted.`; };
+    $('#rmQty', pm).addEventListener('input', prev); prev();
+    $('#rmGo', pm).addEventListener('click', async () => {
+      const btn = $('#rmGo', pm); btn.disabled = true;
+      try {
+        await api('/api/admin/orders/' + o.id + '/items/remove', { method: 'POST', body: { index: +b.dataset.rm, qty: +$('#rmQty', pm).value, reason: $('#rmWhy', pm).value, restock: $('#rmStock', pm).checked } });
+        toast('Item removed. The customer has been told.'); pm.remove(); await reopen();
+      } catch (e) { btn.disabled = false; $('#rmErr', pm).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; }
+    });
+  }));
+  $$('[data-irsent]', m).forEach(b => b.addEventListener('click', () => {
+    const pm = openModal(`<div class="modal-head"><h3>Mark refund as sent</h3><button class="modal-x">✕</button></div>
+      <div class="modal-body"><div class="field"><label>Refund transaction ID *</label><input id="irRef" maxlength="60" placeholder="e.g. MP240101.1234"></div><div id="irErr"></div><button class="btn block" id="irGo">Mark refund as sent</button></div>`);
+    $('#irGo', pm).addEventListener('click', async () => {
+      const ref = $('#irRef', pm).value.trim();
+      if (ref.length < 3) { $('#irErr', pm).innerHTML = '<div class="error-text">Enter the refund transaction ID.</div>'; return; }
+      try { await api('/api/admin/orders/' + o.id + '/item-refunds/' + b.dataset.irsent + '/sent', { method: 'POST', body: { reference: ref } }); toast('Refund marked as sent'); pm.remove(); await reopen(); }
+      catch (e) { $('#irErr', pm).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; }
+    });
+  }));
 }
 function customerHistoryModal(name, email, orders) {
   const paid = orders.filter(o => o.paymentStatus === 'paid' && o.status !== 'cancelled').reduce((s, o) => s + o.totalUSD, 0);
@@ -1911,7 +2007,7 @@ function customerHistoryModal(name, email, orders) {
 function bindAdminLinks(c, orders, users) {
   const all = async () => orders || await api('/api/admin/orders');
   $$('[data-view]', c).forEach(a => a.addEventListener('click', async (e) => {
-    e.preventDefault(); const o = (await all()).find(x => x.id === a.dataset.view); if (o) orderDetailModal(o);
+    e.preventDefault(); const o = (await all()).find(x => x.id === a.dataset.view); if (o) orderDetailModal(o, orders ? () => adminOrders(c) : null);
   }));
   $$('[data-hist]', c).forEach(a => a.addEventListener('click', async (e) => {
     e.preventDefault(); const list = (await all()).filter(x => x.userId === a.dataset.hist);
@@ -1933,16 +2029,16 @@ async function adminOrders(c) {
         <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>
           ${filtered.length ? filtered.map(o => {
-    const pending = o.status === 'cancelled' ? null : (o.payments || []).find(p => ['pending', 'submitted'].includes(p.status));
+    const pending = o.status === 'cancelled' ? null : (o.payments || []).find(p => ['pending', 'submitted'].includes(p.status) && p.method !== 'monime');   // online (Monime) payments confirm themselves
     const next = NEXT_STATUS[o.status];
     const canRecord = o.paymentStatus !== 'paid' && o.status !== 'cancelled' && o.status !== 'delivered';
     return `<tr>
-              <td><a href="#" class="lnk" data-view="${esc(o.id)}"><b>#${esc(o.id)}</b></a><br><span style="font-size:12px;color:var(--muted)">${fmtDate(o.createdAt)}</span></td>
-              <td><a href="#" class="lnk" data-hist="${esc(o.userId)}">${esc(o.customerName)}</a><br><span style="font-size:12px;color:var(--muted)">${esc(o.customerEmail)}</span></td>
-              <td><a href="#" class="lnk" data-view="${esc(o.id)}">${o.items.reduce((s, i) => s + i.qty, 0)} · view</a></td>
+              <td style="white-space:nowrap"><a href="#" class="lnk" data-view="${esc(o.id)}"><b>#${esc(o.id)}</b></a><br><span style="font-size:12px;color:var(--muted)">${fmtDate(o.createdAt)}</span></td>
+              <td>${/deleted\.invalid$/.test(o.customerEmail || '') ? '<span style="color:var(--muted)">Deleted customer</span>' : `<a href="#" class="lnk" data-hist="${esc(o.userId)}">${esc(o.customerName)}</a><br><span style="font-size:12px;color:var(--muted)">${esc(o.customerEmail)}</span>`}</td>
+              <td style="white-space:nowrap"><a href="#" class="lnk" data-view="${esc(o.id)}">${o.items.reduce((s, i) => s + i.qty, 0)} item${o.items.reduce((s, i) => s + i.qty, 0) === 1 ? '' : 's'}</a></td>
               <td><b>${money(o.totalUSD, o.exchangeRate)}</b></td>
               <td>${pill(o.paymentStatus)}<br><span style="font-size:12px;color:var(--muted)">${METHOD[o.paymentMethod] ? METHOD[o.paymentMethod].icon + ' ' + METHOD[o.paymentMethod].label : ''}</span></td>
-              <td>${pill(o.status)}${o.status === 'delivered' ? `<br><span style="font-size:12px;font-weight:700;color:${o.receivedAt ? 'var(--ok)' : 'var(--muted)'}">${o.receivedAt ? 'Received ✓' : 'Awaiting customer confirmation'}</span>` : ''}${o.refund ? `<br><span style="font-size:12px;color:${o.refund.status === 'sent' ? 'var(--ok)' : 'var(--danger, #c92a2a)'};font-weight:700">${o.refund.status === 'sent' ? 'Refund sent' : 'Refund due ' + fmtDay(o.refund.due)}</span><br><span style="font-size:12px;color:var(--muted)">to ${esc(o.refund.to)}</span>` : ''}</td>
+              <td>${pill(o.status)}${o.status === 'delivered' ? `<br><span style="font-size:12px;font-weight:700;color:${o.receivedAt ? 'var(--ok)' : 'var(--muted)'}">${o.receivedAt ? 'Received ✓' : 'Awaiting customer confirmation'}</span>` : ''}${(o.itemRefunds || []).some(r => r.status === 'pending') ? '<br><span style="font-size:12px;font-weight:700;color:var(--danger,#c92a2a)">Item refund due</span>' : ''}${o.refund ? `<br><span style="font-size:12px;color:${o.refund.status === 'sent' ? 'var(--ok)' : 'var(--danger, #c92a2a)'};font-weight:700">${o.refund.status === 'sent' ? 'Refund sent' : 'Refund due ' + fmtDay(o.refund.due)}</span><br><span style="font-size:12px;color:var(--muted)">to ${esc(o.refund.to)}</span>` : ''}</td>
               <td><div class="actions">
                 ${o.refund && o.refund.status === 'pending' ? `<button class="btn gold sm" data-refund="${esc(o.id)}">Mark refund sent</button>` : ''}
                 ${pending ? `<button class="btn gold sm" data-verify="${esc(o.id)}">Verify payment</button>` : ''}
@@ -2072,7 +2168,7 @@ async function adminPayments(c) {
             <td>${pill(p.status)}</td>
             <td style="max-width:230px"><span style="font-size:12.5px;color:var(--muted)">${esc(p.reference || '—')}${p.note ? '<br>' + esc(p.note) : ''}</span></td>
             <td><div class="actions">
-              ${['pending', 'submitted'].includes(p.status) ? `
+              ${p.method === 'monime' && p.status === 'pending' ? '<span style="font-size:12.5px;color:var(--muted)">Waiting for the customer to pay on Monime</span>' : ['pending', 'submitted'].includes(p.status) ? `
                 <button class="btn sm" data-ok="${esc(p.id)}">✓ Complete</button>
                 <button class="btn danger sm" data-no="${esc(p.id)}">✗ Reject</button>` : '<span style="font-size:12.5px;color:var(--muted)">—</span>'}
             </div></td>
@@ -2565,6 +2661,27 @@ function renderLegal(app, kind) {
 }
 
 /* ==================== ROUTER ==================== */
+function renderForcedPassword(app) {
+  app.innerHTML = `<div class="auth-wrap"><div class="auth-card">
+    <div style="text-align:center"><div class="vf-ico">${ic('shield', 34)}</div><h1>Secure your admin account</h1>
+    <p class="sub">You are still using the starter password. Choose a new one before you manage the store.</p></div>
+    ${pwField('fpCur', 'Current (starter) password', { auto: 'current-password' })}
+    ${pwField('fpNew', 'New password', { auto: 'new-password', hint: '<div class="pw-meter" id="fpMeter"></div>' })}
+    ${pwField('fpNew2', 'Confirm new password', { auto: 'new-password' })}
+    <div id="fpErr"></div><button class="btn block lg" id="fpBtn">Save new password</button>
+    <p style="text-align:center;margin-top:10px"><button class="link-btn" id="fpOut" type="button">Sign out</button></p></div></div>`;
+  wirePw(app); wireStrength($('#fpNew', app), $('#fpMeter', app));
+  const fail = (m) => { $('#fpErr', app).innerHTML = `<div class="error-text">${esc(m)}</div>`; };
+  $('#fpBtn', app).addEventListener('click', async () => {
+    const n = $('#fpNew', app).value; const issue = pwIssue(n); if (issue) return fail(issue);
+    if (n !== $('#fpNew2', app).value) return fail('The two passwords do not match.');
+    try {
+      await api('/api/auth/change-password', { method: 'POST', body: { current: $('#fpCur', app).value, next: n } });
+      const { user } = await api('/api/auth/me'); state.user = user; syncHeader(); toast('Password updated. Thank you!'); route();
+    } catch (e) { fail(e.message); }
+  });
+  $('#fpOut', app).addEventListener('click', async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* ignore */ } try { if (sessionStorage.getItem('lm_token')) sessionStorage.removeItem('lm_token'); else localStorage.removeItem('lm_token'); } catch { /* ignore */ } state.user = null; syncHeader(); go('#/'); });
+}
 async function route() {
   const raw = (location.hash || '#/').replace(/^#\/?/, '');
   const [pathPart, qs] = raw.split('?');
@@ -2578,6 +2695,7 @@ async function route() {
   document.title = SITE_TITLE;
   document.body.classList.toggle('hide-tabs', ['product', 'checkout', 'admin', 'login', 'register'].includes(root));
   renderTabbar(root);
+  if (state.user && state.user.mustChangePassword) { renderForcedPassword(app); return; }
   if (isAdmin() && ['cart', 'checkout', 'orders', 'wishlist'].includes(root)) { go('#/admin'); return; }
   try {
     if (root === 'home') await renderHome(app);
@@ -2587,7 +2705,7 @@ async function route() {
     else if (root === 'product') await renderProduct(app, parts[1]);
     else if (root === 'cart') renderCart(app);
     else if (root === 'checkout') await renderCheckout(app);
-    else if (root === 'order') await renderOrder(app, parts[1]);
+    else if (root === 'order') await renderOrder(app, parts[1], params);
     else if (root === 'orders') await renderOrders(app);
     else if (root === 'wishlist') await renderWishlist(app);
     else if (root === 'login') renderLogin(app, params, 'login');
@@ -2631,8 +2749,6 @@ function editProfileDialog() {
     <div class="modal-head"><h3>Edit profile</h3><button class="modal-x">✕</button></div>
     <div class="modal-body">
       <div id="epErr"></div>
-      <div class="field"><label>Your avatar</label>
-        <div class="av-grid" id="epAvatars">${[['', '', ''], ...AVATARS].map(a => `<button type="button" class="av-pick ${(u.avatar || '') === a[0] ? 'on' : ''}" data-av="${a[0]}" aria-label="${a[0] || 'Initial letter'}" title="${a[0] || 'Use my initial'}">${a[0] ? `<span class="av-bubble" style="width:44px;height:44px;border-radius:50%%;display:inline-flex;align-items:center;justify-content:center;background:${a[2]};font-size:25px">${a[1]}</span>` : avatarBubble({ name: u.name }, 44)}</button>`).join('')}</div></div>
       <div class="field"><label>Full name</label><input id="epName" value="${esc(u.name)}" autocomplete="name"></div>
       <div class="field"><label>Email</label><input value="${esc(u.email)}" disabled><div class="hint">Email cannot be changed.</div></div>
       <div class="field"><label>Phone</label><input id="epPhone" type="tel" value="${esc(u.phone || '')}" autocomplete="tel"></div>
@@ -2640,14 +2756,9 @@ function editProfileDialog() {
       <label style="display:flex;gap:10px;align-items:flex-start;margin:4px 0 14px;font-size:14px;cursor:pointer"><input type="checkbox" id="epDeals" ${u.notifyDeals === false ? '' : 'checked'} style="margin-top:3px"><span>Tell me when products I bought or looked at go on sale</span></label>
       <button class="btn block" id="epSave">Save changes</button>
     </div>`);
-  let pickedAv = u.avatar || '';
-  $$('.av-pick', m).forEach(b => b.addEventListener('click', () => {
-    pickedAv = b.dataset.av;
-    $$('.av-pick', m).forEach(x => x.classList.toggle('on', x === b));
-  }));
   $('#epSave', m).addEventListener('click', async () => {
     try {
-      const { user } = await api('/api/auth/profile', { method: 'PUT', body: { name: $('#epName', m).value, phone: $('#epPhone', m).value, city: $('#epCity', m).value, avatar: pickedAv, notifyDeals: $('#epDeals', m).checked } });
+      const { user } = await api('/api/auth/profile', { method: 'PUT', body: { name: $('#epName', m).value, phone: $('#epPhone', m).value, city: $('#epCity', m).value, avatar: '', notifyDeals: $('#epDeals', m).checked } });
       state.user = user; syncHeader(); closeModal(); toast('Profile updated ✅');
     } catch (e) { $('#epErr', m).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; }
   });
