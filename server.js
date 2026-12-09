@@ -847,8 +847,8 @@ app.post('/api/orders/:id/monime/start', auth, async (req, res) => {
       name: `ZUPA order ${o.id}`.slice(0, 150),
       description: names.slice(0, 1000),
       reference: o.id,
-      successUrl: `${site}/#/order/${o.id}?paid=1`,
-      cancelUrl: `${site}/#/order/${o.id}`,
+      successUrl: `${site}/pay/return?order=${encodeURIComponent(o.id)}&paid=1`,
+      cancelUrl: `${site}/pay/return?order=${encodeURIComponent(o.id)}`,
       lineItems: [{ type: 'custom', name: `ZUPA order ${o.id}`, description: names.slice(0, 100), price: { currency: 'SLE', value: leMinor(o) }, quantity: 1 }],
       brandingOptions: { primaryColor: '#E8590C' },
       metadata: { orderId: o.id, paymentId: pay.id }
@@ -869,6 +869,17 @@ app.post('/api/orders/:id/monime/check', auth, async (req, res) => {
     res.json({ paid, status: o.status, paymentStatus: o.paymentStatus });
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
+// Monime sends the customer back here (it may use GET or POST, and it mangles '#' in addresses), so this plain address
+// bounces them on to their order page.
+function payReturn(req, res) {
+  const order = String((req.query && req.query.order) || '');
+  const ok = /^[A-Za-z0-9-]{3,30}$/.test(order);
+  res.statusCode = 303;
+  res.setHeader('Location', ok ? `/#/order/${order}${req.query.paid ? '?paid=1' : ''}` : '/#/orders');
+  res.end();
+}
+app.get('/pay/return', payReturn);
+app.post('/pay/return', payReturn);
 app.post('/api/monime/webhook', (req, res) => {
   const secret = process.env.MONIME_WEBHOOK_SECRET; const raw = req.rawBody;
   const sig = String(req.headers['monime-signature'] || '');
