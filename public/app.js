@@ -872,7 +872,7 @@ async function renderCheckout(app) {
         <div class="panel">
           <h2>2 · Payment method</h2>
           <div class="pay-methods" id="payMethods">
-            ${AVAIL.includes('monime') ? `<button class="pay-method" data-m="monime"><span class="ico">💳</span><b>Card or mobile money</b><span>Visa, Mastercard, Orange Money, Afrimoney</span></button>` : ''}
+            ${AVAIL.includes('monime') ? `<button class="pay-method" data-m="monime"><span class="ico">💳</span><b>${state.settings.cardsEnabled ? 'Card or mobile money' : 'Pay online with mobile money'}</b><span>${state.settings.cardsEnabled ? 'Visa, Mastercard, ' : ''}Orange Money, Afrimoney. Dial a code on your phone</span></button>` : ''}
             ${momoOpts.length ? `<button class="pay-method" data-m="momo"><span class="ico">📱</span><b>Mobile Money</b><span>${esc(momoOpts.map(m => m.provider).join(', '))}</span></button>` : ''}
             ${AVAIL.length ? '' : '<div class="error-text">Online payments are being set up. Please check back soon.</div>'}
           </div>
@@ -902,7 +902,7 @@ async function renderCheckout(app) {
   </div>`;
 
   const HINTS = {
-    monime: 'You will be taken to our secure payment partner, Monime, to pay by card or mobile money. We never see your card number or wallet PIN. Your order is confirmed automatically once you pay.',
+    monime: 'You will be taken to our secure payment partner, Monime, where you get a short code to dial on your phone to pay with mobile money. We never see your PIN. Your order is confirmed automatically once you pay.',
     momo: 'After placing your order, send the total to our mobile money number and enter the transaction ID. Our team verifies it, then your order moves forward.',
     '': ''
   };
@@ -974,7 +974,8 @@ async function renderCheckout(app) {
           notes: $('#ckNotes', app).value.trim()
         }
       });
-      store.cart = [];
+      // Online payments keep the cart until the money is confirmed, so a customer who backs out of the payment page loses nothing.
+      if (payment && payment.method === 'monime') { try { localStorage.setItem('lm_pendpay', order.id); } catch { /* ignore */ } } else store.cart = [];
       checkoutState.coupon = null;
       await refreshProducts();
       toast('Order ' + order.id + ' placed 🎉');
@@ -1108,6 +1109,12 @@ async function renderOrder(app, id, params) {
     app.innerHTML = `<div class="container page"><div class="empty-state"><div class="big">😕</div><h3>Order not found</h3><p>${esc(e.message)}</p><a class="btn" href="#/orders">My orders</a></div></div>`;
     return;
   }
+  try {
+    if (localStorage.getItem('lm_pendpay') === o.id) {
+      if (o.paymentStatus === 'paid') { store.cart = []; localStorage.removeItem('lm_pendpay'); }
+      else if (o.status === 'cancelled') localStorage.removeItem('lm_pendpay');
+    }
+  } catch { /* ignore */ }
   const payments = o.payments || [];
   const activePay = payments.find(p => ['pending', 'submitted', 'failed'].includes(p.status));
   const completedPay = payments.find(p => p.status === 'completed');
@@ -1171,7 +1178,7 @@ async function renderOrder(app, id, params) {
         ${activePay && activePay.method === 'monime' && o.status === 'awaiting_payment' ? `
         <div class="panel" id="payPanel">
           <h2>💳 Complete your payment</h2>
-          <p style="font-size:14px;color:var(--muted);margin:0 0 12px">Pay by card or mobile money on our secure payment partner's page. Your order is confirmed automatically once you pay.</p>
+          <p style="font-size:14px;color:var(--muted);margin:0 0 12px">Pay with mobile money on our secure payment partner's page: you get a short code to dial on your phone. Your order is confirmed automatically once you pay.</p>
           <button class="btn block lg" id="monimePay">Pay ${money(o.totalUSD, o.exchangeRate)} now</button>
           <div id="monimeErr"></div>
         </div>` : ''}
@@ -1228,7 +1235,7 @@ async function renderOrder(app, id, params) {
           if (!canSwitch) return '';
           const pd = state.settings.paymentDetails || { bank: {}, momo: [] };
           const opts = [
-            ...((state.settings.paymentMethods || []).includes('monime') ? [['monime', '💳 Card or mobile money']] : []),
+            ...((state.settings.paymentMethods || []).includes('monime') ? [['monime', '💳 Pay online with mobile money']] : []),
             ...((pd.momo || []).some(m => m.number) ? [['momo', '📱 Send mobile money to our number']] : []),
           ].filter(x => x[0] !== o.paymentMethod && (state.settings.paymentMethods || []).includes(x[0]));
           return opts.length ? `<div class="panel" id="methodPanel"><h3>Change payment method</h3>
@@ -2033,9 +2040,9 @@ async function adminOrders(c) {
     const next = NEXT_STATUS[o.status];
     const canRecord = o.paymentStatus !== 'paid' && o.status !== 'cancelled' && o.status !== 'delivered';
     return `<tr>
-              <td><a href="#" class="lnk" data-view="${esc(o.id)}"><b>#${esc(o.id)}</b></a><br><span style="font-size:12px;color:var(--muted)">${fmtDate(o.createdAt)}</span></td>
-              <td><a href="#" class="lnk" data-hist="${esc(o.userId)}">${esc(o.customerName)}</a><br><span style="font-size:12px;color:var(--muted)">${esc(o.customerEmail)}</span></td>
-              <td><a href="#" class="lnk" data-view="${esc(o.id)}">${o.items.reduce((s, i) => s + i.qty, 0)} · view</a></td>
+              <td style="white-space:nowrap"><a href="#" class="lnk" data-view="${esc(o.id)}"><b>#${esc(o.id)}</b></a><br><span style="font-size:12px;color:var(--muted)">${fmtDate(o.createdAt)}</span></td>
+              <td>${/deleted\.invalid$/.test(o.customerEmail || '') ? '<span style="color:var(--muted)">Deleted customer</span>' : `<a href="#" class="lnk" data-hist="${esc(o.userId)}">${esc(o.customerName)}</a><br><span style="font-size:12px;color:var(--muted)">${esc(o.customerEmail)}</span>`}</td>
+              <td style="white-space:nowrap"><a href="#" class="lnk" data-view="${esc(o.id)}">${o.items.reduce((s, i) => s + i.qty, 0)} item${o.items.reduce((s, i) => s + i.qty, 0) === 1 ? '' : 's'}</a></td>
               <td><b>${money(o.totalUSD, o.exchangeRate)}</b></td>
               <td>${pill(o.paymentStatus)}<br><span style="font-size:12px;color:var(--muted)">${METHOD[o.paymentMethod] ? METHOD[o.paymentMethod].icon + ' ' + METHOD[o.paymentMethod].label : ''}</span></td>
               <td>${pill(o.status)}${o.status === 'delivered' ? `<br><span style="font-size:12px;font-weight:700;color:${o.receivedAt ? 'var(--ok)' : 'var(--muted)'}">${o.receivedAt ? 'Received ✓' : 'Awaiting customer confirmation'}</span>` : ''}${(o.itemRefunds || []).some(r => r.status === 'pending') ? '<br><span style="font-size:12px;font-weight:700;color:var(--danger,#c92a2a)">Item refund due</span>' : ''}${o.refund ? `<br><span style="font-size:12px;color:${o.refund.status === 'sent' ? 'var(--ok)' : 'var(--danger, #c92a2a)'};font-weight:700">${o.refund.status === 'sent' ? 'Refund sent' : 'Refund due ' + fmtDay(o.refund.due)}</span><br><span style="font-size:12px;color:var(--muted)">to ${esc(o.refund.to)}</span>` : ''}</td>

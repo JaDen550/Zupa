@@ -339,7 +339,7 @@ function adminOnly(req, res, next) {
 app.get('/api/health', (req, res) => res.json({ ok: true, store: db.settings.storeName }));
 
 /* ---------------- Settings / Products (public) ---------------- */
-const publicSettings = () => { const { rateHistory, alertEmail, ...rest } = db.settings; return { ...rest, paymentMethods: ENABLED_METHODS.filter(methodOn), rateUpdatedAt: rateHistory.length ? rateHistory[rateHistory.length - 1].at : null }; };
+const publicSettings = () => { const { rateHistory, alertEmail, ...rest } = db.settings; return { ...rest, paymentMethods: ENABLED_METHODS.filter(methodOn), cardsEnabled: process.env.MONIME_CARDS === 'on', rateUpdatedAt: rateHistory.length ? rateHistory[rateHistory.length - 1].at : null }; };
 app.get('/api/settings', (req, res) => res.json(publicSettings()));
 
 app.get('/api/products', (req, res) => {
@@ -671,6 +671,11 @@ app.post('/api/orders', auth, (req, res) => {
   const method = ['monime', 'momo', 'bank', 'cod'].includes(paymentMethod) ? paymentMethod : null;
   if (!method) return res.status(400).json({ error: 'Please choose a payment method.' });
   if (!ENABLED_METHODS.includes(method) || !methodOn(method)) return res.status(400).json({ error: 'That payment method is not available right now. Please choose another one.' });
+  // A customer who left an online payment unfinished and tries again gets a clean start: the old unpaid order is cancelled and its stock goes back.
+  for (const old of db.orders.filter((x) => x.userId === req.user.id && x.paymentMethod === 'monime' && x.status === 'awaiting_payment' && x.paymentStatus === 'unpaid')) {
+    if (db.payments.some((p) => p.orderId === old.id && ['completed', 'submitted'].includes(p.status))) continue;
+    restoreStock(old); old.status = 'cancelled'; old.updatedAt = new Date().toISOString(); old.notes = ((old.notes || '') + ' [Replaced by a newer order]').trim(); closeOpenPayments(old);
+  }
   if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: 'Your cart is empty.' });
   if (!address || !address.fullName || !address.phone || !address.line1 || !address.city) {
     return res.status(400).json({ error: 'Please fill in your delivery details (name, phone, address, city).' });
