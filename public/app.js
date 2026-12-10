@@ -58,6 +58,21 @@ const store = {
 const state = { user: null, settings: { storeName: 'ZUPA', exchangeRate: 23.5, shippingFeeUSD: 7.5, freeShippingOverUSD: 75, categories: [] }, products: [] };
 let checkoutState = { method: 'momo', coupon: null, zone: '' };
 
+// Resize photos in the browser before upload so product pages load fast (max 1000px, JPEG)
+async function shrinkImage(f) {
+  const raw = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+  if (!/^image\/(png|jpeg|webp)$/.test(f.type)) return raw;
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = raw; });
+    const k = Math.min(1, 1000 / Math.max(img.width, img.height));
+    if (k === 1 && f.size < 250000) return raw;
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    const out = c.toDataURL('image/jpeg', 0.82);
+    return out.length < raw.length ? out : raw;
+  } catch { return raw; }
+}
+
 async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(path, {   // callers already pass full '/api/...' paths
     method,
@@ -1868,7 +1883,7 @@ async function adminProducts(c) {
         if (f.size > 5 * 1024 * 1024) { msg.textContent = f.name + ' is too large (max 5 MB).'; continue; }
         msg.textContent = 'Uploading ' + f.name + '…';
         try {
-          const dataUrl = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+          const dataUrl = await shrinkImage(f);
           const up = await api('/api/admin/upload', { method: 'POST', body: { dataUrl } });
           gallery.push(up.path); drawGal(); msg.textContent = '';
         } catch (er) { msg.textContent = er.message; }
@@ -1893,7 +1908,7 @@ async function adminProducts(c) {
       if (f.size > 5 * 1024 * 1024) { err.innerHTML = '<div class="error-text">Image is too large (maximum 5 MB).</div>'; return; }
       err.innerHTML = ''; drop.classList.add('busy'); $('#pfDzText', m).innerHTML = 'Uploading…';
       try {
-        const dataUrl = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+        const dataUrl = await shrinkImage(f);
         const up = await api('/api/admin/upload', { method: 'POST', body: { dataUrl } });
         $('#pfImage', m).value = up.path;
         const pv = $('#pfPreview', m); pv.src = up.path; pv.hidden = false;

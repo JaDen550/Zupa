@@ -53,7 +53,7 @@ function payReturn(req, res) {
 app.get('/pay/return', payReturn);
 app.post('/pay/return', payReturn);
 app.use(express.json({ limit: '1mb', verify: (req, res, buf) => { if (req.url && req.url.startsWith('/api/monime/webhook')) req.rawBody = buf.toString('utf8'); } }));
-app.use(express.static(path.join(__dirname, 'public'), { etag: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
+app.use(express.static(path.join(__dirname, 'public'), { etag: true, setHeaders: (res, p) => res.setHeader('Cache-Control', /[\\/](images|uploads)[\\/]/.test(p) ? 'public, max-age=604800' : 'no-cache') }));
 
 /* ---------------- DB ---------------- */
 let db;
