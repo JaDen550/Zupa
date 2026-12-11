@@ -2534,7 +2534,7 @@ function adminSettings(c) {
 /* ==================== LEGAL PAGES ==================== */
 const SITE_TITLE = document.title;
 const CONTACT_EMAIL = 'zupaonlinestore@gmail.com';
-const LEGAL_UPDATED = '30 November 2026';
+const LEGAL_UPDATED = '11 December 2026';
 const MAIL = `<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`;
 const LEGAL = {
   privacy: {
@@ -2546,7 +2546,7 @@ const LEGAL = {
 <ul>
   <li><b>Account details:</b> your name, email address, phone number (optional) and city. Your password is stored only as a one-way hash, so nobody at ZUPA can read it.</li>
   <li><b>Order details:</b> the items you buy, your delivery address and phone number, order notes, order status and delivery tracking updates, prices and the exchange rate used.</li>
-  <li><b>Payment details:</b> the payment method, amount, status and the reference you give us (for example a bank transfer reference). For mobile money we record the provider and the wallet phone number you enter. ZUPA does not accept or store bank-card numbers.</li>
+  <li><b>Payment details:</b> the payment method, amount, status and a payment reference. You pay on the secure page of our payment provider, Monime. Your mobile money PIN and any card details are entered there, and ZUPA never sees or stores them. We may keep the provider's payment reference and, where we need it to send a refund, the wallet phone number you paid from.</li>
   <li><b>Reviews and wishlist:</b> anything you post as a product review and the products you save.</li>
   <li><b>Security information:</b> your sign-in sessions (kept as hashed tokens) and failed sign-in attempts, so we can protect your account. Our hosting providers may keep routine technical logs.</li>
 </ul>
@@ -2556,7 +2556,7 @@ const LEGAL = {
   <li>To create and manage your account and sign you in.</li>
   <li>To process, pack and deliver your orders, verify payments and show you delivery tracking.</li>
   <li>To refund you. When you pay by mobile money we keep the provider and the phone number you paid from, and for bank transfers your transfer reference, so a refund can go back to the same account.</li>
-  <li>To send you password-reset codes and to reply to your questions.</li>
+  <li>To send you sign-up verification codes and password-reset codes, and to reply to your questions.</li>
   <li>To keep the store secure, prevent fraud and misuse, and keep records we need for accounting and disputes.</li>
   <li>To understand which products sell well (for example the best-sellers list).</li>
 </ul>
@@ -2565,6 +2565,7 @@ const LEGAL = {
 <h2>3. Who we share it with</h2>
 <ul>
   <li><b>Delivery:</b> riders and delivery staff receive only what they need to deliver your order, such as your name, phone number and address.</li>
+  <li><b>Payment:</b> Monime processes your online payment. It receives the order amount and reference and the details you enter on its page.</li>
   <li><b>Service providers</b> that run the store for us: Render (website hosting), Neon (database hosting) and Brevo (sending emails). They may process data on servers outside Sierra Leone, only to provide their service to us.</li>
   <li><b>Authorities</b>, where the law requires it or to protect our rights, customers or the public.</li>
 </ul>
@@ -2619,8 +2620,8 @@ const LEGAL = {
 
 <h2>4. Payment</h2>
 <ul>
-  <li><b>Mobile money:</b> send the total to our mobile money number shown at checkout, then enter the transaction ID. Your order moves forward once our team has verified the payment.</li>
-  <li><b>Pay before we ship.</b> Every order is paid in advance. We do not offer cash on delivery or bank transfer. We are adding card payments (debit, credit and prepaid cards), and we will update these terms when they are available.</li>
+  <li><b>Online payment:</b> at checkout you are taken to the secure page of our payment provider, Monime, where you pay by mobile money. Your order is confirmed automatically once the payment is confirmed. If you leave or cancel, nothing is charged and your cart is kept.</li>
+  <li><b>Pay before we ship.</b> Every order is paid in advance. We do not offer cash on delivery or bank transfer. Card payments will be added when our payment provider enables them, and we will update these terms then.</li>
   <li>Orders that stay unpaid for a reasonable time may be cancelled.</li>
 </ul>
 
