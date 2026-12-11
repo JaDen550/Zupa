@@ -224,7 +224,7 @@ function renderTabbar(root) {
   } else {
     const c = cartCount();
     bar.innerHTML = tab('', '#/', 'home', 'Shop', root === 'home') + tab('', '#/categories', 'cats', 'Categories', root === 'categories' || root === 'shop')
-      + tab('', '#/deals', 'deals', 'Deals', root === 'deals') + tab('', '#/cart', 'cart', 'Cart', root === 'cart', `<i class="tb-badge" id="tabCartBadge" ${c ? '' : 'hidden'}>${c}</i>`)
+      + (dealsList().length ? tab('', '#/deals', 'deals', 'Deals', root === 'deals') : '') + tab('', '#/cart', 'cart', 'Cart', root === 'cart', `<i class="tb-badge" id="tabCartBadge" ${c ? '' : 'hidden'}>${c}</i>`)
       + tab('me', '#/', 'user', 'Me', me);
   }
   const meBtn = bar.querySelector('[data-tab="me"]');
@@ -442,7 +442,7 @@ function mobileHome() {
     ${mTabs('', '#/')}
     <a class="m-banner" href="#/shop"><div><b>Free delivery</b><span>on orders over ${money(freeOverUSD())}</span></div><em>Shop now ›</em></a>
     ${cats.length ? `<div class="m-cats">${cats.map(c => { const im = catImage(c); return `<a href="#/shop?category=${encodeURIComponent(c)}"><span class="ci">${im ? `<img src="${esc(im)}" alt="" loading="lazy">` : '🛍️'}</span><span class="cn">${esc(c)}</span></a>`; }).join('')}</div>` : ''}
-    ${strip.length ? `<section class="m-deals"><div class="m-head"><h2>${deals.length ? '🔥 Super Deals' : '⭐ Top picks'}</h2><a href="#/deals">See all ›</a></div><div class="m-strip">${strip.map(mTile).join('')}</div></section>` : ''}
+    ${strip.length ? `<section class="m-deals"><div class="m-head"><h2>${deals.length ? '🔥 Super Deals' : '⭐ Top picks'}</h2>${deals.length ? '<a href="#/deals">See all ›</a>' : ''}</div><div class="m-strip">${strip.map(mTile).join('')}</div></section>` : ''}
   </div>`;
 }
 async function renderCategories(app) {
@@ -456,6 +456,7 @@ async function renderCategories(app) {
 async function renderDeals(app) {
   await refreshProducts();
   const deals = dealsList();
+  if (!deals.length) { go('#/shop'); return; }   // no price drops: nothing to show here
   const more = state.products.filter(p => !deals.includes(p));
   app.innerHTML = `<div class="container page"><div class="section-head"><div><h2>🔥 Super Deals</h2><p>${deals.length ? 'Prices just dropped' : 'No markdowns right now. Check back soon!'}</p></div></div>
     ${deals.length ? `<div class="grid">${deals.map(pCard).join('')}</div>` : ''}
@@ -2746,6 +2747,7 @@ async function route() {
   }
   if (newPage) window.scrollTo(0, 0);
   guardImages(app);
+  renderTabbar(root);   // products are loaded now, so the Deals tab can show or hide
 }
 
 /* ==================== GLOBAL EVENTS + BOOT ==================== */
