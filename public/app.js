@@ -192,7 +192,7 @@ function avatarBubble(u, px) {
 }
 function syncHeader() {
   const ub = $('#userBtn'); if (ub) ub.innerHTML = (state.user ? avatarBubble(state.user, 26) : '👤') + ' <span id="userLabel"></span>';
-  const annFree = $('#annFree'); if (annFree && state.settings && state.settings.freeShippingOverUSD) annFree.textContent = money(state.settings.freeShippingOverUSD);
+  const annFree = $('#annFree'); if (annFree && state.settingsLoaded && state.settings.freeShippingOverUSD) annFree.textContent = money(state.settings.freeShippingOverUSD);
   document.body.classList.toggle('is-admin', isAdmin());
   document.body.classList.toggle('is-guest', !state.user);
   $('#userLabel').textContent = state.user ? state.user.name.split(' ')[0] : 'Sign in';
@@ -227,6 +227,7 @@ function renderTabbar(root) {
       + (dealsList().length ? tab('', '#/deals', 'deals', 'Deals', root === 'deals') : '') + tab('', '#/cart', 'cart', 'Cart', root === 'cart', `<i class="tb-badge" id="tabCartBadge" ${c ? '' : 'hidden'}>${c}</i>`)
       + tab('me', '#/', 'user', 'Me', me);
   }
+  const dn = $('#dealsNav'); if (dn) dn.hidden = !dealsList().length;   // desktop menu: show Deals only when there are price drops
   const meBtn = bar.querySelector('[data-tab="me"]');
   if (meBtn) meBtn.addEventListener('click', (e) => { e.preventDefault(); accountMenu(); });
 }
@@ -2706,6 +2707,7 @@ function renderForcedPassword(app) {
   $('#fpOut', app).addEventListener('click', async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* ignore */ } try { if (sessionStorage.getItem('lm_token')) sessionStorage.removeItem('lm_token'); else localStorage.removeItem('lm_token'); } catch { /* ignore */ } state.user = null; syncHeader(); go('#/'); });
 }
 async function route() {
+  if (!state.settingsLoaded && await loadSettings()) syncHeader();   // recover after a network glitch at start-up
   try { const f = sessionStorage.getItem('zupa_flash'); if (f) { sessionStorage.removeItem('zupa_flash'); setTimeout(() => toast(f), 300); } } catch { /* ignore */ }
   const raw = (location.hash || '#/').replace(/^#\/?/, '');
   const [pathPart, qs] = raw.split('?');
@@ -2847,6 +2849,14 @@ function accountMenu() {
 
 try { history.scrollRestoration = 'manual'; } catch { /* ignore */ }
 window.addEventListener('hashchange', route);
+// Store settings (rate, free-delivery limit, categories). Retried, because a weak connection must never leave placeholder numbers on screen.
+async function loadSettings() {
+  for (let i = 0; i < 3 && !state.settingsLoaded; i++) {
+    try { state.settings = await api('/api/settings'); state.settingsLoaded = true; }
+    catch { await new Promise(r => setTimeout(r, 800 * (i + 1))); }
+  }
+  return !!state.settingsLoaded;
+}
 async function boot() {
   $('#year').textContent = new Date().getFullYear();
 
@@ -2863,10 +2873,7 @@ async function boot() {
   $('#mainNav').addEventListener('click', () => $('#mainNav').classList.remove('open'));
 
   if (!location.hash) location.hash = '#/';
-  try {
-    const st = await api('/api/settings');
-    state.settings = st;
-  } catch { /* defaults */ }
+  await loadSettings();
   try {
     const { user } = await api('/api/auth/me');
     state.user = user;
