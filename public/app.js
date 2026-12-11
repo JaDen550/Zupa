@@ -2708,6 +2708,9 @@ async function route() {
   try { const f = sessionStorage.getItem('zupa_flash'); if (f) { sessionStorage.removeItem('zupa_flash'); setTimeout(() => toast(f), 300); } } catch { /* ignore */ }
   const raw = (location.hash || '#/').replace(/^#\/?/, '');
   const [pathPart, qs] = raw.split('?');
+  const newPage = pathPart !== route.last;   // new screen => start at the top (filters on the same screen keep their place)
+  route.last = pathPart;
+  if (newPage) window.scrollTo(0, 0);
   const parts = pathPart.split('/').filter(Boolean);
   const params = new URLSearchParams(qs || '');
   const root = parts[0] || 'home';
@@ -2741,6 +2744,7 @@ async function route() {
   } catch (e) {
     app.innerHTML = `<div class="container page"><div class="empty-state"><div class="big">⚠️</div><h3>Something went wrong</h3><p>${esc(e.message)}</p><a class="btn" href="#/">Back home</a></div></div>`;
   }
+  if (newPage) window.scrollTo(0, 0);
   guardImages(app);
 }
 
@@ -2839,6 +2843,7 @@ function accountMenu() {
   });
 }
 
+try { history.scrollRestoration = 'manual'; } catch { /* ignore */ }
 window.addEventListener('hashchange', route);
 async function boot() {
   $('#year').textContent = new Date().getFullYear();
