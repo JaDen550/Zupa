@@ -1092,7 +1092,7 @@ async function renderOrders(app) {
           <div class="o-id">#${esc(o.id)}</div>
           <div class="o-meta">${fmtDate(o.createdAt)} · ${o.items.length} item${o.items.length === 1 ? '' : 's'} · ${METHOD[o.paymentMethod] ? METHOD[o.paymentMethod].icon + ' ' + METHOD[o.paymentMethod].label : ''}</div>
         </div>
-        <div>${pill(o.status)} <span style="margin-left:6px">${pill(o.paymentStatus)}</span></div>
+        <div>${pill(o.status)}${o.paymentStatus === 'paid' ? '' : ` <span style="margin-left:6px">${pill(o.paymentStatus)}</span>`}</div>
         <div class="o-total">${money(o.totalUSD, o.exchangeRate)}</div>
         ${o.status === 'delivered' && !o.receivedAt ? `<button class="btn sm" data-recv="${esc(o.id)}">✓ Received</button>` : o.receivedAt ? '<div class="btn ghost sm" style="color:var(--ok)">Received ✓</div>' : '<div class="btn ghost sm">View →</div>'}
       </a>`).join('')
@@ -1162,7 +1162,7 @@ async function renderOrder(app, id, params) {
       <h1>${cancelled ? 'Order cancelled' : flowIdx >= 4 ? 'Order delivered!' : 'Order confirmed!'}</h1>
       <p>${cancelled ? 'This order was cancelled by the store.' : `Thanks ${esc(o.address.fullName.split(' ')[0])} — we'll keep you posted at every step.`}</p>
       <div class="o-id-big">#${esc(o.id)}</div>
-      <div style="margin-top:14px">${pill(o.status)} ${pill(o.paymentStatus)}</div>
+      <div style="margin-top:14px">${pill(o.status)} ${o.paymentStatus === 'paid' ? '' : pill(o.paymentStatus)}</div>
       ${o.status === 'delivered' ? (o.receivedAt
         ? `<div class="recv-box done"><b>✅ Received</b><span style="font-size:14px">You confirmed on ${fmtDate(o.receivedAt)}. Enjoy! If you love it, leave a review on the product page.</span></div>`
         : `<div class="recv-box"><b>📦 Did your order arrive?</b><span style="font-size:14px;display:block;margin-bottom:12px">Tap Received so we know it reached you safely. If something is wrong, contact us instead.</span><button class="btn" id="recvBtn">✓ I received my order</button></div>`) : ''}
