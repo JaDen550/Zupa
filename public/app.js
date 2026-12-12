@@ -73,10 +73,22 @@ async function shrinkImage(f) {
   } catch { return raw; }
 }
 
+// A random id kept on this device, sent with every request so the store can give each coupon one use per device.
+let memDevice = '';
+function deviceId() {
+  try {
+    let d = localStorage.getItem('zupa_dev');
+    if (!/^[A-Za-z0-9]{16,64}$/.test(d || '')) { d = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('zupa_dev', d); }
+    return d;
+  } catch {
+    if (!memDevice) memDevice = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');   // storage blocked: still unique to this page load
+    return memDevice;
+  }
+}
 async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(path, {   // callers already pass full '/api/...' paths
     method,
-    headers: { 'Content-Type': 'application/json', ...(store.token ? { Authorization: 'Bearer ' + store.token } : {}) },
+    headers: { 'Content-Type': 'application/json', 'X-Device-Id': deviceId(), ...(store.token ? { Authorization: 'Bearer ' + store.token } : {}) },
     body: body ? JSON.stringify(body) : undefined
   });
   const data = await res.json().catch(() => ({}));

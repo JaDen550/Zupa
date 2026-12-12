@@ -54,6 +54,28 @@ app.get('/pay/return', payReturn);
 app.post('/pay/return', payReturn);
 app.use(express.json({ limit: '1mb', verify: (req, res, buf) => { if (req.url && req.url.startsWith('/api/monime/webhook')) req.rawBody = buf.toString('utf8'); } }));
 app.use(express.static(path.join(__dirname, 'public'), { etag: true, setHeaders: (res, p) => res.setHeader('Cache-Control', /[\\/](images|uploads)[\\/]/.test(p) ? 'public, max-age=604800' : 'no-cache') }));
+// Device recognition (used to give each coupon one use per device): a random id kept in a cookie, plus the id the page keeps in its own storage.
+function deviceIdsOf(req) {
+  const out = [];
+  const ck = /(?:^|;\s*)zdev=([A-Za-z0-9]{16,64})/.exec(String(req.headers.cookie || ''));
+  if (ck) out.push(ck[1]);
+  const h = String(req.headers['x-device-id'] || '');
+  if (/^[A-Za-z0-9]{16,64}$/.test(h) && !out.includes(h)) out.push(h);
+  return out;
+}
+app.use((req, res, next) => {
+  if (!/(?:^|;\s*)zdev=/.test(String(req.headers.cookie || '')) && req.path.startsWith('/api/')) {
+    res.setHeader('Set-Cookie', `zdev=${crypto.randomBytes(16).toString('hex')}; Path=/; Max-Age=63072000; HttpOnly; SameSite=Lax${req.secure ? '; Secure' : ''}`);
+  }
+  next();
+});
+const phoneKey = (p) => String(p || '').replace(/\D/g, '').slice(-8);
+// A coupon can be used once per customer: the same account, the same device or the same delivery phone number counts as the same customer. Cancelled orders free the coupon again.
+function couponUsedBy(code, userId, devIds, phone) {
+  const pk = phoneKey(phone);
+  return db.orders.find((o) => o.coupon && String(o.coupon).toUpperCase() === String(code).toUpperCase() && o.status !== 'cancelled'
+    && (o.userId === userId || (o.deviceIds || []).some((d) => devIds.includes(d)) || (pk.length >= 7 && phoneKey(o.address && o.address.phone) === pk)));
+}
 
 /* ---------------- DB ---------------- */
 let db;
@@ -723,6 +745,7 @@ app.post('/api/orders', auth, (req, res) => {
   if (coupon) {
     couponObj = db.coupons.find((c) => c.code.toUpperCase() === String(coupon).toUpperCase() && c.active);
     if (!couponObj) return res.status(400).json({ error: 'Invalid coupon code.' });
+    if (couponUsedBy(couponObj.code, req.user.id, deviceIdsOf(req), address.phone)) return res.status(400).json({ error: 'This coupon can be used only once per customer, and it has already been used by you, on this device or with this phone number.' });
     discountUSD = roundUSD((subtotalUSD * couponObj.percent) / 100);
   }
   const s = db.settings;
@@ -749,7 +772,7 @@ app.post('/api/orders', auth, (req, res) => {
     currency: s.exchangeRate ? 'USD' : 'USD', exchangeRate: s.exchangeRate,
     address: { fullName: address.fullName, phone: address.phone, line1: address.line1, city: address.city, region: address.region || '', zone: zone.name },
     paymentMethod: method, paymentStatus: 'unpaid', status: 'awaiting_payment',
-    coupon: couponObj ? couponObj.code : null, notes: String(notes || '').slice(0, 500),
+    coupon: couponObj ? couponObj.code : null, deviceIds: deviceIdsOf(req), notes: String(notes || '').slice(0, 500),
     createdAt: nowIso, updatedAt: nowIso
   };
   trackForStatus(order, 'awaiting_payment');
@@ -951,6 +974,8 @@ app.get('/api/coupons/validate', (req, res) => {
   const code = String(req.query.code || '').toUpperCase().slice(0, 40);
   const c = db.coupons.find((x) => x.code === code && x.active);
   if (!c) return res.status(404).json({ error: 'Invalid coupon code.' });
+  const me = currentUser(req);
+  if (couponUsedBy(c.code, me && me.id, deviceIdsOf(req), '')) return res.status(400).json({ error: 'You have already used this coupon. It can be used once per customer.' });
   res.json({ code: c.code, percent: c.percent });
 });
 
