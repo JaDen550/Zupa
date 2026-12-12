@@ -645,7 +645,7 @@ async function renderProduct(app, id) {
         <div class="pd-rate">${stars(p.rating)} <b>${p.rating ? p.rating.toFixed(1) : 'No rating'}</b> · ${p.reviewCount} review${p.reviewCount === 1 ? '' : 's'}</div>
         <div class="pd-price">${priceHtml(p)}${unitOf(p) ? ` <small class="per">per ${esc(p.unit)}</small>` : ''}</div>
         ${unitOf(p) ? `<div class="unit-box">📦 <b>Sold per ${esc(p.unit)}</b> · 1 ${esc(p.unit)} = ${p.unitQty || 1} pieces. You are buying the whole ${esc(p.unit)}, not single pieces.</div>` : ''}
-        <div style="font-size:13px;color:var(--muted)">Incl. all taxes${state.settings.freeShippingOverUSD > 0 ? ` · ${money(state.settings.freeShippingOverUSD)}+ order = free delivery in ${esc(zonesOf()[0].name)}` : ''}</div>
+        <div style="font-size:13px;color:var(--muted)">Incl. all taxes${state.settings.freeShippingOverUSD > 0 ? ` · Free delivery on orders of ${money(state.settings.freeShippingOverUSD)} or more` : ''}</div>
         <p class="pd-desc">${esc(p.description)}</p>
         <div class="pd-meta">
           <span>Availability: <b>${out ? '<span style="color:var(--red)">Out of stock</span>' : p.stock <= 5 ? `<span style="color:var(--amber)">Only ${unitCount(p, p.stock)} left</span>` : `<span style="color:var(--ok-d)">In stock (${unitCount(p, p.stock)})</span>`}</b></span>
@@ -1138,6 +1138,18 @@ async function renderOrder(app, id, params) {
     app.innerHTML = `<div class="container page"><div class="empty-state"><div class="big">😕</div><h3>Order not found</h3><p>${esc(e.message)}</p><a class="btn" href="#/orders">My orders</a></div></div>`;
     return;
   }
+  // Keep the page in step with the store: if the order changes while it is open (paid, shipped, delivered), refresh it.
+  clearInterval(renderOrder.timer);
+  const orderSig = (x) => [x.status, x.paymentStatus, x.receivedAt || '', (x.events || x.history || []).length].join('|');
+  const firstSig = orderSig(o);
+  renderOrder.timer = setInterval(async () => {
+    if (!/^order\//.test(route.last || '')) { clearInterval(renderOrder.timer); return; }
+    if (document.visibilityState !== 'visible' || document.querySelector('.modal-back, .modal')) return;
+    try {
+      const n = await api('/api/orders/' + encodeURIComponent(id));
+      if (orderSig(n) !== firstSig) { clearInterval(renderOrder.timer); route(); }
+    } catch { /* offline: try again next time */ }
+  }, 15000);
   try {
     if (localStorage.getItem('lm_pendpay') === o.id) {
       if (o.paymentStatus === 'paid') { store.cart = []; localStorage.removeItem('lm_pendpay'); }

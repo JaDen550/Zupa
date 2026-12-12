@@ -686,3 +686,5 @@ small.per{font-size:13px;font-weight:600;color:var(--muted);margin-left:4px}
 .back-btn:focus-visible{outline:2px solid var(--brand,#e8590c);outline-offset:2px}
 .back-row + .app-main .page{padding-top:16px}
 @media (max-width:760px){.back-row{padding-left:16px;padding-right:16px}}
+
+body:not(.is-guest) #footSignIn{display:none}
