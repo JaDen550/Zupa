@@ -2719,6 +2719,22 @@ function renderForcedPassword(app) {
   });
   $('#fpOut', app).addEventListener('click', async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* ignore */ } try { if (sessionStorage.getItem('lm_token')) sessionStorage.removeItem('lm_token'); else localStorage.removeItem('lm_token'); } catch { /* ignore */ } state.user = null; syncHeader(); go('#/'); });
 }
+// Back arrow under the header on inner pages. It goes back one step in the site; if the page was opened directly it goes to a sensible parent.
+function updateBack(root, parts, params) {
+  const bar = $('#backBar'); if (!bar) return;
+  updateBack.count = (updateBack.count || 0) + 1;
+  const tabRoots = ['home', 'categories', 'deals'];
+  const show = !tabRoots.includes(root) && !(root === 'shop' && ![...params.keys()].length) && !(root === 'admin' && (!parts[1] || parts[1] === 'dashboard')) && !(state.user && state.user.mustChangePassword);
+  bar.hidden = !show;
+  const parent = root === 'admin' ? '#/admin' : root === 'order' ? '#/orders' : root === 'product' || root === 'shop' ? '#/shop' : '#/';
+  bar.dataset.parent = parent; bar.dataset.hops = String(updateBack.count);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('#backBtn'); if (!b) return;
+  const bar = $('#backBar');
+  if (Number(bar.dataset.hops || 1) > 1) history.back(); else location.hash = bar.dataset.parent || '#/';
+});
+
 async function route() {
   if (!state.settingsLoaded && await loadSettings()) syncHeader();   // recover after a network glitch at start-up
   try { const f = sessionStorage.getItem('zupa_flash'); if (f) { sessionStorage.removeItem('zupa_flash'); setTimeout(() => toast(f), 300); } } catch { /* ignore */ }
@@ -2735,6 +2751,7 @@ async function route() {
 
   const app = $('#app');
   document.title = SITE_TITLE;
+  updateBack(root, parts, params);
   document.body.classList.toggle('hide-tabs', ['product', 'checkout', 'admin', 'login', 'register'].includes(root));
   renderTabbar(root);
   if (state.user && state.user.mustChangePassword) { renderForcedPassword(app); return; }

@@ -678,3 +678,11 @@ small.per{font-size:13px;font-weight:600;color:var(--muted);margin-left:4px}
 .fb-fab .ic{font-size:18px}
 @media (max-width:760px){.fb-fab::before{content:none!important}.fb-fab .ic{font-size:20px!important}}
 @media (max-width:760px){.fb-fab{justify-content:center}}
+
+/* Back button (shown under the header on inner pages) */
+.back-row{padding-top:14px;padding-bottom:0}
+.back-btn{display:inline-flex;align-items:center;gap:6px;font:inherit;font-weight:600;font-size:14px;color:var(--ink,#1f2125);background:var(--card,#fff);border:1px solid var(--line,#ece7e1);border-radius:999px;padding:7px 14px 7px 10px;cursor:pointer}
+.back-btn:hover{border-color:var(--brand,#e8590c);color:var(--brand,#e8590c)}
+.back-btn:focus-visible{outline:2px solid var(--brand,#e8590c);outline-offset:2px}
+.back-row + .app-main .page{padding-top:16px}
+@media (max-width:760px){.back-row{padding-left:16px;padding-right:16px}}
