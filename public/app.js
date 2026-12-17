@@ -203,6 +203,7 @@ function avatarBubble(u, px) {
   return `<span class="av-bubble" style="${base}background:var(--brand);color:#fff;font-weight:800;font-size:${Math.round(px * 0.5)}px">${esc(ini)}</span>`;
 }
 function syncHeader() {
+  if (typeof applySeason === 'function') applySeason();
   const ub = $('#userBtn'); if (ub) ub.innerHTML = (state.user ? avatarBubble(state.user, 26) : '👤') + ' <span id="userLabel"></span>';
   const annFree = $('#annFree'); if (annFree && state.settingsLoaded && state.settings.freeShippingOverUSD) annFree.textContent = money(state.settings.freeShippingOverUSD);
   document.body.classList.toggle('is-admin', isAdmin());
@@ -255,6 +256,100 @@ function syncBeta() {
   }
   fab.hidden = !on;
 }
+/* ---------- seasons ----------
+   The DESIGNS live here in code (THEMES). The owner chooses which one is on, the dates and the sale
+   in Admin > Settings > Season, and the server says whether it is live today (state.settings.seasonLive).
+   To add a season (Easter, Halloween...): add an id to SEASON_THEMES in server.js, a block here in THEMES,
+   and a body[data-season="..."] block in styles.css. */
+const flakeSVG = (sz, op) => `<svg viewBox="0 0 64 64" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" style="opacity:${op}" aria-hidden="true"><g>${[0, 60, 120].map(a => `<g transform="rotate(${a} 32 32)"><path d="M32 4v56"/><path d="M32 14l-7-6M32 14l7-6M32 50l-7 6M32 50l7 6"/></g>`).join('')}</g></svg>`;
+const TREE_SVG = `<svg viewBox="0 0 140 180" width="140" height="180" aria-hidden="true"><path d="M70 14l12 17-5 .5 17 22-8 .8 22 28-11 1 26 36H17l26-36-11-1 22-28-8-.8 17-22-5-.5z" fill="#15803d"/><path d="M70 14l12 17-5 .5 17 22-8 .8 22 28-11 1 26 36H70z" fill="#166534" opacity=".55"/><rect x="62" y="152" width="16" height="22" rx="2" fill="#7c4a1e"/><path d="M70 2l3.2 6.6 7.3 1-5.3 5.1 1.3 7.2L70 18.4 63.5 22l1.3-7.2-5.3-5.1 7.3-1z" fill="#fbbf24"/><circle cx="58" cy="72" r="5" fill="#ef4444"/><circle cx="84" cy="96" r="5.5" fill="#fbbf24"/><circle cx="52" cy="118" r="5.5" fill="#38bdf8"/><circle cx="88" cy="136" r="5" fill="#ef4444"/><circle cx="70" cy="50" r="4" fill="#fbbf24"/><circle cx="68" cy="102" r="4.5" fill="#ef4444"/></svg>`;
+const fmtSeasonEnd = (d) => { try { return new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }); } catch { return d; } };
+const THEMES = {
+  christmas: {
+    label: 'Christmas',
+    fall: { count: 46 },
+    announce: (sn) => `Merry Christmas from ZUPA${sn.couponCode ? ` &nbsp;·&nbsp; Use code <b>${esc(sn.couponCode)}</b> for <b>${sn.couponPercent}% off</b>` : ''}<span class="hide-sm">&nbsp;·&nbsp; Free delivery on orders over <b id="annFree">Le 3,500</b></span>`,
+    banner: (sn) => `<section class="season-banner xmas" aria-label="${esc(sn.headline)}">
+      <span class="sb-flake f1">${flakeSVG(120, .22)}</span><span class="sb-flake f2">${flakeSVG(64, .3)}</span><span class="sb-flake f3">${flakeSVG(40, .35)}</span>
+      <div class="sb-inner">
+        <span class="sb-kicker">${flakeSVG(14, 1)} Season of giving</span>
+        <h2>${esc(sn.headline)}</h2>
+        ${sn.subline ? `<p>${esc(sn.subline)}</p>` : ''}
+        <div class="sb-cta">
+          ${sn.couponCode ? `<span class="sb-code"><small>Use code</small><b>${esc(sn.couponCode)}</b><em>${sn.couponPercent}% off</em></span>` : ''}
+          <a class="btn" href="#/shop">Shop the sale</a>
+        </div>
+        ${sn.end ? `<div class="sb-end">Offer ends ${esc(fmtSeasonEnd(sn.end))}</div>` : ''}
+      </div>
+      <div class="sb-tree">${TREE_SVG}</div>
+    </section>`,
+    sectionTitle: 'Christmas gift ideas', sectionSub: 'Something special for everyone on your list'
+  }
+};
+function seasonNow() {
+  const sn = state.settings && state.settings.season;
+  if (!sn || !THEMES[sn.theme]) return null;
+  if (state.settings.seasonLive) return sn;
+  return (isAdmin() && sn.preview) ? sn : null;   // admins can preview a season before it is live
+}
+function seasonBanner(cls) {
+  const sn = seasonNow(); if (!sn) return '';
+  return `<div class="${cls}">${THEMES[sn.theme].banner(sn)}</div>`;
+}
+function seasonSection() {
+  const sn = seasonNow(); if (!sn) return '';
+  const T = THEMES[sn.theme], d = dealsList();
+  const list = [...d, ...state.products.filter(p => p.featured && !d.includes(p))].slice(0, 8);
+  if (!list.length) return '';
+  return `<section class="section"><div class="section-head"><div><h2>${T.sectionTitle}</h2><p>${T.sectionSub}</p></div><a class="btn ghost sm" href="#/shop">View all →</a></div><div class="grid">${list.map(pCard).join('')}</div></section>`;
+}
+let fall = null;
+function stopFall() {
+  if (!fall) return;
+  cancelAnimationFrame(fall.raf); removeEventListener('resize', fall.size); fall.cv.remove(); fall = null;
+}
+function startFall(cfg) {
+  if (fall || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  const cv = document.createElement('canvas'); cv.id = 'fallCanvas'; cv.setAttribute('aria-hidden', 'true'); document.body.appendChild(cv);
+  const ctx = cv.getContext('2d'); if (!ctx) { cv.remove(); return; }
+  let W = 0, H = 0;
+  const size = () => { const dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  size(); addEventListener('resize', size);
+  const n = W < 760 ? Math.round(cfg.count * 0.6) : cfg.count;
+  const fl = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 1.2 + Math.random() * 2.8, v: 0.35 + Math.random() * 0.9, d: Math.random() * 6.28, s: 0.4 + Math.random() * 0.9 }));
+  fall = { cv, size, raf: 0 };
+  const tick = () => {
+    if (!fall) return;
+    if (!document.hidden) {
+      ctx.clearRect(0, 0, W, H);
+      for (const f of fl) {
+        f.y += f.v; f.d += 0.012; f.x += Math.sin(f.d) * f.s * 0.5;
+        if (f.y > H + 6) { f.y = -6; f.x = Math.random() * W; }
+        if (f.x > W + 6) f.x = -6; else if (f.x < -6) f.x = W + 6;
+        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fillStyle = 'rgba(125,185,250,.5)'; ctx.fill();
+        ctx.beginPath(); ctx.arc(f.x, f.y, f.r * 0.55, 0, 6.283); ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fill();
+      }
+    }
+    fall.raf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+function applySeason() {
+  const sn = seasonNow(), body = document.body, ann = $('.announce');
+  if (ann && !ann.dataset.orig) ann.dataset.orig = ann.innerHTML;
+  const hdr = $('.header'); let g = $('#garland');
+  if (!sn) {
+    delete body.dataset.season; stopFall(); if (g) g.remove();
+    if (ann && ann.dataset.orig && ann.dataset.on) { ann.innerHTML = ann.dataset.orig; delete ann.dataset.on; }
+    return;
+  }
+  const T = THEMES[sn.theme];
+  body.dataset.season = sn.theme;
+  if (ann) { ann.innerHTML = (state.settings.seasonLive ? '' : '<b class="prev-tag">PREVIEW</b> ') + T.announce(sn); ann.dataset.on = '1'; }
+  if (hdr && !g) { g = document.createElement('div'); g.id = 'garland'; g.className = 'garland'; g.setAttribute('aria-hidden', 'true'); hdr.appendChild(g); }
+  if (T.fall) startFall(T.fall);
+}
+
 function openFeedback() {
   let kind = 'idea';
   const m = openModal(`
@@ -453,6 +548,7 @@ function mobileHome() {
   const strip = (deals.length ? deals : [...state.products].filter(p => p.featured || p.rating).sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 10)).slice(0, 10);
   return `<div class="m-only">
     ${mTabs('', '#/')}
+    ${seasonBanner('season-m')}
     <a class="m-banner" href="#/shop"><div><b>Free delivery</b><span>on orders over ${money(freeOverUSD())}</span></div><em>Shop now ›</em></a>
     ${cats.length ? `<div class="m-cats">${cats.map(c => { const im = catImage(c); return `<a href="#/shop?category=${encodeURIComponent(c)}"><span class="ci">${im ? `<img src="${esc(im)}" alt="" loading="lazy">` : '🛍️'}</span><span class="cn">${esc(c)}</span></a>`; }).join('')}</div>` : ''}
     ${strip.length ? `<section class="m-deals"><div class="m-head"><h2>${deals.length ? '🔥 Super Deals' : '⭐ Top picks'}</h2>${deals.length ? '<a href="#/deals">See all ›</a>' : ''}</div><div class="m-strip">${strip.map(mTile).join('')}</div></section>` : ''}
@@ -486,6 +582,7 @@ async function renderHome(app) {
   const cats = state.settings.categories;
   app.innerHTML = `
   ${mobileHome()}
+  ${seasonBanner('season-d')}
   <section class="hero">
     <div class="hero-inner">
       <div>
@@ -514,6 +611,7 @@ async function renderHome(app) {
   </section>
 
   <div class="container">
+    ${seasonSection()}
     <div class="why-strip">
       <div class="why-card"><div class="ico">🔒</div><b>Secure payments</b><span>Pay with mobile money. Every payment is verified before we ship.</span></div>
       <div class="why-card"><div class="ico">🚚</div><b>Fast delivery</b><span>${state.settings.freeShippingOverUSD > 0 ? `Free delivery in ${esc(zonesOf()[0].name)} on orders over ${money(state.settings.freeShippingOverUSD)}.` : 'Delivery across Sierra Leone.'}</span></div>
@@ -2442,6 +2540,7 @@ function drawPayDetails(box) {
 
 function adminSettings(c) {
   const s = state.settings;
+  const sn = s.season || { theme: 'none', enabled: false, start: '', end: '', headline: '', subline: '', couponCode: '', couponPercent: 15, preview: false };
   c.innerHTML = `
     <div class="section-head"><div><h2>Store settings</h2><p>Currency, delivery and merchandising configuration</p></div></div>
     <div class="admin-grid-2">
@@ -2486,8 +2585,42 @@ function adminSettings(c) {
         </p>
       </div>
     </div>
+    <div class="panel" style="margin-top:18px" id="seasonPanel">
+      <h3>Season</h3>
+      <p class="hint" style="margin:0 0 12px">Give the whole store a seasonal look. It switches on and off by itself on the dates you set. The designs are built into the site, so you only choose which one and when.</p>
+      <div class="form-row">
+        <div class="field"><label>Season theme</label><select id="seTheme"><option value="none">None (normal look)</option>${Object.entries(THEMES).map(([k, t]) => `<option value="${k}" ${sn.theme === k ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></div>
+        <div class="field"><label>Status</label><div id="seStatus" style="padding:11px 0;font-weight:700"></div></div>
+      </div>
+      <label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;font-size:14px;cursor:pointer"><input type="checkbox" id="seOn" ${sn.enabled ? 'checked' : ''} style="margin-top:3px"><span><b>Turn the season on</b> — customers see it from the start date until the end date.</span></label>
+      <div class="form-row">
+        <div class="field"><label>Starts</label><input id="seStart" type="date" value="${esc(sn.start || '')}"></div>
+        <div class="field"><label>Ends (last day)</label><input id="seEnd" type="date" value="${esc(sn.end || '')}"></div>
+      </div>
+      <div class="field"><label>Banner headline</label><input id="seHead" maxlength="60" value="${esc(sn.headline || '')}" placeholder="Christmas Sale"></div>
+      <div class="field"><label>Banner message</label><input id="seSub" maxlength="140" value="${esc(sn.subline || '')}" placeholder="Gifts for everyone you love, delivered to your door."></div>
+      <div class="form-row">
+        <div class="field"><label>Sale coupon code (optional)</label><input id="seCode" maxlength="20" value="${esc(sn.couponCode || '')}" placeholder="e.g. XMAS15" style="text-transform:uppercase"></div>
+        <div class="field"><label>Discount (%)</label><input id="sePct" type="number" min="1" max="90" value="${esc(String(sn.couponPercent || 15))}"></div>
+      </div>
+      <div class="hint" style="margin:-4px 0 14px">The coupon is created for you and only works while the season is live. Each customer can use it once. Check your margin first: the discount comes out of your profit, on top of the 1% payment fee and delivery.</div>
+      <label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 4px;font-size:14px;cursor:pointer"><input type="checkbox" id="sePrev" ${sn.preview ? 'checked' : ''} style="margin-top:3px"><span><b>Preview for admins</b> — you see the season on the store even before the start date. Customers do not. The coupon stays closed until the season is live.</span></label>
+      <button type="button" class="btn" id="seSave" style="margin-top:12px">Save season</button>
+      <div class="hint" style="margin-top:6px">This saves all the settings on this page.</div>
+    </div>
     <div class="panel" style="margin-top:18px" id="payDetailsPanel"></div>`;
   drawPayDetails($('#payDetailsPanel', c));
+  const seStatus = () => {
+    const th = $('#seTheme', c).value, on = $('#seOn', c).checked, a = $('#seStart', c).value, b = $('#seEnd', c).value, t = new Date().toISOString().slice(0, 10);
+    let txt = 'Off', col = 'var(--muted)';
+    if (th !== 'none' && on) {
+      if (a && t < a) { txt = 'Scheduled for ' + fmtSeasonEnd(a); col = 'var(--amber)'; }
+      else if (b && t > b) { txt = 'Ended'; col = 'var(--muted)'; }
+      else { txt = 'Live now'; col = 'var(--ok)'; }
+    }
+    const el = $('#seStatus', c); el.textContent = txt; el.style.color = col;
+  };
+  ['#seTheme', '#seOn', '#seStart', '#seEnd'].forEach(id => $(id, c).addEventListener('input', seStatus)); seStatus();
   let zones = (s.deliveryZones && s.deliveryZones.length ? s.deliveryZones : [{ name: 'Freetown', feeSLE: s.shippingFeeSLE, freeOverSLE: s.freeShippingOverSLE }])
     .map(z => ({ name: z.name, feeSLE: z.feeSLE, }));
   const readZones = () => $$('.zone-row', c).map(r => ({ name: $('[data-zn]', r).value, feeSLE: $('[data-zf]', r).value }));
@@ -2513,6 +2646,7 @@ function adminSettings(c) {
     try { const r = await api('/api/admin/alerts/test', { method: 'POST', body: {} }); alMsg('Test email sent to ' + r.sentTo.join(', ') + '. Check your inbox (and spam).', 'ok-text'); }
     catch (e) { alMsg(e.message, 'error-text'); } finally { b.disabled = false; }
   });
+  $('#seSave', c).addEventListener('click', () => $('#stSave', c).click());
   const rst = $('#resetBtn', c);
   if (rst) rst.addEventListener('click', () => {
     const m = openModal(`
@@ -2539,10 +2673,12 @@ function adminSettings(c) {
           storeName: $('#stName', c).value, exchangeRate: $('#stRate', c).value, freeShippingOverSLE: $('#stFree', c).value,
           deliveryZones: zones.map(z => ({ name: z.name, feeSLE: z.feeSLE })),
           categories: $('#stCats', c).value.split(',').map(x => x.trim()).filter(Boolean),
-          beta: $('#stBeta', c).checked
+          beta: $('#stBeta', c).checked,
+          season: { theme: $('#seTheme', c).value, enabled: $('#seOn', c).checked, start: $('#seStart', c).value, end: $('#seEnd', c).value, headline: $('#seHead', c).value, subline: $('#seSub', c).value, couponCode: $('#seCode', c).value, couponPercent: $('#sePct', c).value, preview: $('#sePrev', c).checked }
         }
       });
       state.settings = updated;
+      applySeason();
       syncBeta();
       await refreshProducts();
       $('#stMsg', c).innerHTML = '<div class="ok-text" style="margin-top:12px">Settings saved — storefront prices updated live.</div>';
@@ -2733,6 +2869,7 @@ function renderForcedPassword(app) {
 }
 // Back arrow under the header on inner pages. It goes back one step in the site; if the page was opened directly it goes to a sensible parent.
 function updateBack(root, parts, params) {
+  document.body.classList.toggle('in-admin', root === 'admin');   // no snow or lights inside the admin area
   const bar = $('#backBar'); if (!bar) return;
   updateBack.count = (updateBack.count || 0) + 1;
   const tabRoots = ['home', 'categories', 'deals'];

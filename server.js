@@ -186,6 +186,22 @@ function applyRate() {
   db.settings.deliveryZones.forEach((z) => { z.feeUSD = roundUSD(z.feeSLE / r); z.freeOverSLE = db.settings.freeShippingOverSLE; z.freeOverUSD = db.settings.freeShippingOverUSD; });
 }
 applyRate();
+/* ---- Seasons: the designs live in the website code (THEMES in app.js); the owner picks which one is on, and when ---- */
+const SEASON_THEMES = ['none', 'christmas'];   // add new theme ids here and in public/app.js THEMES
+if (!db.settings.season || typeof db.settings.season !== 'object') {
+  db.settings.season = { theme: 'christmas', enabled: true, start: '2026-12-01', end: '2027-01-02', headline: 'Merry Christmas from ZUPA', subline: 'Gifts for everyone you love, delivered to your door.', couponCode: '', couponPercent: 15, preview: false };
+}
+const todayStr = () => new Date().toISOString().slice(0, 10);
+function seasonLive(s) {
+  s = s || db.settings.season;
+  if (!s || !s.theme || s.theme === 'none' || !s.enabled) return false;
+  const t = todayStr();
+  if (s.start && t < s.start) return false;
+  if (s.end && t > s.end) return false;
+  return true;
+}
+// The season's sale coupon only works while the season is live (not in preview, not before or after).
+const couponClosed = (code) => { const s = db.settings.season; return !!(s && s.couponCode && String(code).toUpperCase() === s.couponCode && !seasonLive(s)); };
 // Orders cancelled before this fix may still have payments waiting to be verified: close them.
 db.payments.forEach((p) => { const o = db.orders.find((x) => x.id === p.orderId); if (o && o.status === 'cancelled' && ['pending', 'submitted'].includes(p.status)) { p.status = 'cancelled'; p.note = 'Order cancelled'; } });
 // One-time cleanup of orders placed before dollar amounts were kept exact: snap every unit price, the shipping fee and the
@@ -379,7 +395,7 @@ function adminOnly(req, res, next) {
 app.get('/api/health', (req, res) => res.json({ ok: true, store: db.settings.storeName }));
 
 /* ---------------- Settings / Products (public) ---------------- */
-const publicSettings = () => { const { rateHistory, alertEmail, ...rest } = db.settings; return { ...rest, paymentMethods: ENABLED_METHODS.filter(methodOn), cardsEnabled: process.env.MONIME_CARDS === 'on', rateUpdatedAt: rateHistory.length ? rateHistory[rateHistory.length - 1].at : null }; };
+const publicSettings = () => { const { rateHistory, alertEmail, ...rest } = db.settings; return { ...rest, seasonLive: seasonLive(), paymentMethods: ENABLED_METHODS.filter(methodOn), cardsEnabled: process.env.MONIME_CARDS === 'on', rateUpdatedAt: rateHistory.length ? rateHistory[rateHistory.length - 1].at : null }; };
 app.get('/api/settings', (req, res) => res.json(publicSettings()));
 
 app.get('/api/products', (req, res) => {
@@ -744,7 +760,7 @@ app.post('/api/orders', auth, (req, res) => {
   let couponObj = null;
   if (coupon) {
     couponObj = db.coupons.find((c) => c.code.toUpperCase() === String(coupon).toUpperCase() && c.active);
-    if (!couponObj) return res.status(400).json({ error: 'Invalid coupon code.' });
+    if (!couponObj || couponClosed(couponObj.code)) return res.status(400).json({ error: 'Invalid coupon code.' });
     if (couponUsedBy(couponObj.code, req.user.id, deviceIdsOf(req), address.phone)) return res.status(400).json({ error: 'This coupon can be used only once per customer, and it has already been used by you, on this device or with this phone number.' });
     discountUSD = roundUSD((subtotalUSD * couponObj.percent) / 100);
   }
@@ -973,7 +989,7 @@ app.get('/api/coupons/validate', (req, res) => {
   if (limited(req, 'coupon', 30, 10 * 60000)) return res.status(429).json({ error: 'Too many coupon attempts. Please wait a few minutes.' });
   const code = String(req.query.code || '').toUpperCase().slice(0, 40);
   const c = db.coupons.find((x) => x.code === code && x.active);
-  if (!c) return res.status(404).json({ error: 'Invalid coupon code.' });
+  if (!c || couponClosed(c.code)) return res.status(404).json({ error: 'Invalid coupon code.' });
   const me = currentUser(req);
   if (couponUsedBy(c.code, me && me.id, deviceIdsOf(req), '')) return res.status(400).json({ error: 'You have already used this coupon. It can be used once per customer.' });
   res.json({ code: c.code, percent: c.percent });
@@ -1746,6 +1762,26 @@ app.put('/api/admin/settings', (req, res) => {
     s.deliveryZones = zones;
     s.shippingFeeSLE = zones[0].feeSLE; // the first area stays the default
     logAudit(req, 'delivery.update', zones.map((z) => `${z.name}: Le ${z.feeSLE}`).join('; '));
+  }
+  if (b.season && typeof b.season === 'object') {
+    const q = b.season, cur = db.settings.season;
+    const theme = String(q.theme || 'none');
+    if (!SEASON_THEMES.includes(theme)) return res.status(400).json({ error: 'Unknown season theme.' });
+    const dateOk = (d) => d === '' || (/^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d)));
+    const start = String(q.start || ''), end = String(q.end || '');
+    if (!dateOk(start) || !dateOk(end)) return res.status(400).json({ error: 'Enter the season dates as day / month / year.' });
+    if (start && end && end < start) return res.status(400).json({ error: 'The season end date is before the start date.' });
+    let code = String(q.couponCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
+    let pct = parseInt(q.couponPercent, 10);
+    if (code) {
+      if (!(pct > 0 && pct <= 90)) return res.status(400).json({ error: 'Enter a sale discount between 1% and 90%.' });
+      let cp = db.coupons.find((x) => x.code === code);
+      if (!cp) { cp = { code, percent: pct, active: true, createdAt: new Date().toISOString(), season: true }; db.coupons.push(cp); }
+      else { cp.percent = pct; cp.active = true; }
+    } else pct = 0;
+    const next = { theme, enabled: !!q.enabled, start, end, headline: clean(q.headline, 60), subline: clean(q.subline, 140), couponCode: code, couponPercent: pct, preview: !!q.preview };
+    logAudit(req, 'season.update', `${theme} ${next.enabled ? 'on' : 'off'} ${start || '-'}..${end || '-'} ${code || 'no coupon'} ${pct || ''}`);
+    db.settings.season = { ...cur, ...next };
   }
   applyRate(); // re-derive every USD figure from the Le prices
   if (Array.isArray(b.categories) && b.categories.length) s.categories = b.categories.map((c) => String(c).slice(0, 40)).slice(0, 12);

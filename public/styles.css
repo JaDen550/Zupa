@@ -688,3 +688,66 @@ small.per{font-size:13px;font-weight:600;color:var(--muted);margin-left:4px}
 @media (max-width:760px){.back-row{padding-left:16px;padding-right:16px}}
 
 body:not(.is-guest) #footSignIn{display:none}
+
+/* ============ Seasons (Admin > Settings > Season) ============ */
+#fallCanvas{position:fixed;inset:0;pointer-events:none;z-index:55}
+.prev-tag{background:#fff;color:#b91c1c;border-radius:5px;padding:1px 6px;font-size:11px;letter-spacing:.06em;margin-right:6px}
+.season-banner{position:relative;overflow:hidden;border-radius:20px;color:#fff;margin:0 0 28px;
+  background:
+    radial-gradient(2px 2px at 12% 22%,rgba(255,255,255,.9),transparent 60%),radial-gradient(1.6px 1.6px at 27% 68%,rgba(255,255,255,.8),transparent 60%),
+    radial-gradient(2.2px 2.2px at 41% 30%,rgba(255,255,255,.85),transparent 60%),radial-gradient(1.5px 1.5px at 58% 76%,rgba(255,255,255,.8),transparent 60%),
+    radial-gradient(2px 2px at 66% 18%,rgba(255,255,255,.9),transparent 60%),radial-gradient(1.6px 1.6px at 79% 58%,rgba(255,255,255,.8),transparent 60%),
+    radial-gradient(2.2px 2.2px at 90% 26%,rgba(255,255,255,.85),transparent 60%),radial-gradient(1.5px 1.5px at 6% 82%,rgba(255,255,255,.8),transparent 60%),
+    linear-gradient(100deg,#22c1ee 0%,#3b82f6 52%,#6d5ae6 100%)}
+.season-banner .sb-inner{position:relative;z-index:2;padding:38px 40px;max-width:640px}
+.sb-kicker{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;background:rgba(255,255,255,.2);border-radius:99px;padding:5px 12px}
+.season-banner h2{font-size:clamp(28px,4.4vw,46px);line-height:1.05;margin:14px 0 8px;font-weight:900;letter-spacing:-.02em;color:#fff}
+.season-banner p{margin:0 0 18px;font-size:16px;opacity:.95;max-width:46ch;line-height:1.5;color:#fff}
+.sb-cta{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.season-banner .btn{background:#fff;color:#1d4ed8;font-weight:800}
+.season-banner .btn:hover{background:#eef4ff}
+.sb-code{display:inline-flex;align-items:center;gap:10px;background:rgba(12,25,70,.28);border:1.5px dashed rgba(255,255,255,.75);border-radius:12px;padding:8px 14px}
+.sb-code small{font-size:11px;text-transform:uppercase;letter-spacing:.08em;opacity:.9}
+.sb-code b{font-size:20px;letter-spacing:.08em}
+.sb-code em{font-style:normal;background:#fbbf24;color:#4a3200;font-weight:800;font-size:12px;border-radius:99px;padding:3px 9px}
+.sb-end{margin-top:14px;font-size:12.5px;opacity:.9}
+.sb-flake{position:absolute;color:#fff;z-index:1;animation:sbSpin 26s linear infinite}
+.sb-flake.f1{right:210px;top:-24px}.sb-flake.f2{right:120px;bottom:26px;animation-duration:34s}.sb-flake.f3{right:330px;bottom:34px;animation-duration:22s}
+@keyframes sbSpin{to{transform:rotate(360deg)}}
+.sb-tree{position:absolute;right:46px;bottom:-4px;z-index:2;filter:drop-shadow(0 10px 14px rgba(8,20,70,.35))}
+.season-m{display:none}
+.m-only .season-m{display:block}
+.season-d{display:block}
+
+/* Christmas touches on the normal store look */
+body[data-season="christmas"] .announce{background:linear-gradient(90deg,#991b1b,#c0392b 48%,#166534);color:#fff}
+.garland{position:absolute;left:0;right:0;top:100%;height:20px;pointer-events:none;overflow:hidden;border-top:2px solid #3f3f46}
+.garland::before,.garland::after{content:"";position:absolute;inset:0;background-repeat:repeat-x;background-size:96px 20px}
+.garland::before{background-image:radial-gradient(circle at 12px 10px,#ef4444 0 3.5px,rgba(239,68,68,.35) 4px 7px,transparent 8px),radial-gradient(circle at 60px 10px,#22c55e 0 3.5px,rgba(34,197,94,.35) 4px 7px,transparent 8px);animation:twA 2.6s ease-in-out infinite}
+.garland::after{background-image:radial-gradient(circle at 36px 10px,#fbbf24 0 3.5px,rgba(251,191,36,.4) 4px 7px,transparent 8px),radial-gradient(circle at 84px 10px,#38bdf8 0 3.5px,rgba(56,189,248,.4) 4px 7px,transparent 8px);animation:twB 2.6s ease-in-out infinite}
+@keyframes twA{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes twB{0%,100%{opacity:.35}50%{opacity:1}}
+body[data-season="christmas"] .section-head h2{position:relative}
+@media (prefers-reduced-motion:reduce){.sb-flake,.garland::before,.garland::after{animation:none}}
+@media (max-width:1020px){.sb-tree{right:20px}.sb-flake.f3{display:none}}
+@media (max-width:760px){
+  .season-d{display:none}
+  .m-only .season-m .season-banner{margin:10px 12px;border-radius:16px}
+  .season-banner .sb-inner{padding:22px 18px 24px;max-width:none}
+  .season-banner p{font-size:14px}
+  .sb-tree{right:6px;bottom:-14px;transform:scale(.55);transform-origin:bottom right}
+  .sb-flake.f1{right:90px;top:-18px;transform:scale(.7)}.sb-flake.f2{display:none}
+  .sb-code b{font-size:17px}
+  .garland{height:16px}
+}
+@media (max-width:900px){.season-d .sb-tree{display:none}}
+
+/* desktop: the season band sits across the top of the home page, like a store front window */
+.season-d .season-banner{border-radius:0;margin:0}
+.season-d .sb-inner{max-width:1200px;margin:0 auto;padding:30px 20px 32px}
+.season-d .season-banner h2{max-width:20ch}
+.season-d .sb-tree{right:max(20px,calc((100% - 1200px)/2));bottom:-6px}
+.season-d .sb-flake.f1{right:max(200px,calc((100% - 1200px)/2 + 180px))}
+@media (max-width:760px){.garland{height:20px;width:166.7%;transform:scale(.6);transform-origin:top left}}
+
+body.in-admin #fallCanvas,body.in-admin .garland{display:none}
