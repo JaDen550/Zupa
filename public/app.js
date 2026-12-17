@@ -415,7 +415,7 @@ function pCard(p) {
         <div class="price">${priceHtml(p)}${unitOf(p) ? `<small class="per">per ${esc(p.unit)}</small>` : ''}</div>
         <button class="add-btn" data-add="${esc(p.id)}" ${out ? 'disabled' : ''} title="${hasSizes(p) ? 'Choose size' : 'Add to cart'}">+</button>
       </div>
-      ${out ? '<div class="stock-out">Out of stock</div>' : p.stock <= 5 ? `<div class="stock-low">Only ${p.stock} left</div>` : ''}
+      ${out ? '<div class="stock-out">Out of stock</div>' : p.stock <= 5 ? '<div class="stock-low">Only a few left</div>' : ''}
     </div>
   </article>`;
 }
@@ -648,7 +648,7 @@ async function renderProduct(app, id) {
         <div style="font-size:13px;color:var(--muted)">Incl. all taxes${state.settings.freeShippingOverUSD > 0 ? ` · Free delivery on orders of ${money(state.settings.freeShippingOverUSD)} or more` : ''}</div>
         <p class="pd-desc">${esc(p.description)}</p>
         <div class="pd-meta">
-          <span>Availability: <b>${out ? '<span style="color:var(--red)">Out of stock</span>' : p.stock <= 5 ? `<span style="color:var(--amber)">Only ${unitCount(p, p.stock)} left</span>` : `<span style="color:var(--ok-d)">In stock (${unitCount(p, p.stock)})</span>`}</b></span>
+          <span>Availability: <b>${out ? '<span style="color:var(--red)">Out of stock</span>' : p.stock <= 5 ? '<span style="color:var(--amber)">Only a few left</span>' : '<span style="color:var(--ok-d)">In stock</span>'}</b></span>
           <span>SKU: <b>${esc(p.id.toUpperCase())}</b></span>
         </div>
         ${hasSizes(p) && !out ? `<div class="size-block"><div class="size-label">Size: <b id="sizeLbl">Select a size</b></div><div id="pdSizes">${sizeChips(p, '')}</div></div>` : ''}
