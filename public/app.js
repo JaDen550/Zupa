@@ -261,16 +261,73 @@ function syncBeta() {
    in Admin > Settings > Season, and the server says whether it is live today (state.settings.seasonLive).
    To add a season (Easter, Halloween...): add an id to SEASON_THEMES in server.js, a block here in THEMES,
    and a body[data-season="..."] block in styles.css. */
-const flakeSVG = (sz, op) => `<svg viewBox="0 0 64 64" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" style="opacity:${op}" aria-hidden="true"><g>${[0, 60, 120].map(a => `<g transform="rotate(${a} 32 32)"><path d="M32 4v56"/><path d="M32 14l-7-6M32 14l7-6M32 50l-7 6M32 50l7 6"/></g>`).join('')}</g></svg>`;
-const TREE_SVG = `<svg viewBox="0 0 140 180" width="140" height="180" aria-hidden="true"><path d="M70 14l12 17-5 .5 17 22-8 .8 22 28-11 1 26 36H17l26-36-11-1 22-28-8-.8 17-22-5-.5z" fill="#15803d"/><path d="M70 14l12 17-5 .5 17 22-8 .8 22 28-11 1 26 36H70z" fill="#166534" opacity=".55"/><rect x="62" y="152" width="16" height="22" rx="2" fill="#7c4a1e"/><path d="M70 2l3.2 6.6 7.3 1-5.3 5.1 1.3 7.2L70 18.4 63.5 22l1.3-7.2-5.3-5.1 7.3-1z" fill="#fbbf24"/><circle cx="58" cy="72" r="5" fill="#ef4444"/><circle cx="84" cy="96" r="5.5" fill="#fbbf24"/><circle cx="52" cy="118" r="5.5" fill="#38bdf8"/><circle cx="88" cy="136" r="5" fill="#ef4444"/><circle cx="70" cy="50" r="4" fill="#fbbf24"/><circle cx="68" cy="102" r="4.5" fill="#ef4444"/></svg>`;
+/* Shared SVG paint (gradients, glow) for the season artwork. Lives once in the page so every copy of the artwork can use it. */
+const SEASON_DEFS = (() => {
+  const orb = (id, a, b, c) => `<radialGradient id="${id}" cx=".34" cy=".3" r=".8"><stop offset="0" stop-color="${a}"/><stop offset=".55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></radialGradient>`;
+  const halo = (id, c) => `<radialGradient id="${id}"><stop offset="0" stop-color="${c}" stop-opacity=".95"/><stop offset=".4" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
+  return `<svg id="seasonDefs" width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true"><defs>
+    <linearGradient id="xTier" x1="0" x2="1"><stop offset="0" stop-color="#36c06a"/><stop offset=".42" stop-color="#17803f"/><stop offset="1" stop-color="#06401f"/></linearGradient>
+    <linearGradient id="xTierShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#001a08" stop-opacity="0"/><stop offset=".7" stop-color="#001a08" stop-opacity=".18"/><stop offset="1" stop-color="#001a08" stop-opacity=".6"/></linearGradient>
+    <linearGradient id="xSnow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfe2fb"/></linearGradient>
+    <linearGradient id="xTrunk" x1="0" x2="1"><stop offset="0" stop-color="#a66a38"/><stop offset=".5" stop-color="#6b3f1c"/><stop offset="1" stop-color="#34200f"/></linearGradient>
+    ${orb('xStar', '#fffbe0', '#fbbf24', '#b45309')}
+    ${orb('xBR', '#ffb4b4', '#e11d2e', '#7f0d18')}${orb('xBG', '#fff0b0', '#f2b21a', '#9a5b05')}${orb('xBB', '#cdeeff', '#2f9be8', '#0c4a8a')}${orb('xBP', '#f3d1ff', '#a855f7', '#581c87')}
+    ${orb('xLR', '#ffd0d0', '#ff3b3b', '#a30d0d')}${orb('xLG', '#d6ffd9', '#2fd458', '#0a6b25')}${orb('xLY', '#fff8c4', '#ffc928', '#a86a00')}${orb('xLB', '#d5f1ff', '#3aa9ff', '#0b4f94')}
+    ${halo('xHR', '#ff4d4d')}${halo('xHG', '#3cf06a')}${halo('xHY', '#ffd23f')}${halo('xHB', '#4db8ff')}${halo('xHW', '#ffffff')}
+    <linearGradient id="xGiftR" x1="0" x2="1"><stop offset="0" stop-color="#f25a5a"/><stop offset="1" stop-color="#9b1c1c"/></linearGradient>
+    <linearGradient id="xGiftB" x1="0" x2="1"><stop offset="0" stop-color="#6bb4ff"/><stop offset="1" stop-color="#1e4fb8"/></linearGradient>
+    <linearGradient id="xGiftG" x1="0" x2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#d27a08"/></linearGradient>
+    <linearGradient id="xRib" x1="0" x2="1"><stop offset="0" stop-color="#fff2b8"/><stop offset=".5" stop-color="#f4c542"/><stop offset="1" stop-color="#b9810b"/></linearGradient>
+    <linearGradient id="xHill1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9defa"/></linearGradient>
+    <linearGradient id="xHill2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9f2ff"/><stop offset="1" stop-color="#9dbdf0"/></linearGradient>
+    <linearGradient id="xFlakeG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#bfe4ff"/></linearGradient>
+    <radialGradient id="xGround"><stop offset="0" stop-color="#0a2a5e" stop-opacity=".45"/><stop offset="1" stop-color="#0a2a5e" stop-opacity="0"/></radialGradient>
+  </defs></svg>`;
+})();
+/* A snow crystal. In the banner it tumbles in 3D (see .sb-flake in styles.css). */
+const flakeSVG = (sz, op) => `<svg viewBox="0 0 64 64" width="${sz}" height="${sz}" fill="none" stroke="url(#xFlakeG)" stroke-width="2.4" stroke-linecap="round" style="opacity:${op}" aria-hidden="true"><g>${[0, 60, 120].map(a => `<g transform="rotate(${a} 32 32)"><path d="M32 4v56"/><path d="M32 13l-8-7M32 13l8-7M32 51l-8 7M32 51l8 7M32 24l-6-5M32 24l6-5M32 40l-6 5M32 40l6 5"/></g>`).join('')}<circle cx="32" cy="32" r="5" fill="url(#xFlakeG)" stroke="none" opacity=".55"/></g></svg>`;
+/* The tree: lit from the left, shaded on the right, glass baubles, twinkling lights, snow on the branches and gifts at the foot. */
+const TREE_SVG = (() => {
+  const q = (a, c, b, t) => [(1 - t) * (1 - t) * a[0] + 2 * (1 - t) * t * c[0] + t * t * b[0], (1 - t) * (1 - t) * a[1] + 2 * (1 - t) * t * c[1] + t * t * b[1]];
+  const tiers = [
+    'M110 22C104 40 86 64 70 90Q84 99 96 92Q110 101 124 92Q136 99 150 90C134 64 116 40 110 22Z',
+    'M110 56C100 82 72 112 50 138Q68 149 84 140Q98 151 110 142Q124 151 138 140Q154 149 170 138C148 112 120 82 110 56Z',
+    'M110 98C96 134 56 166 28 194Q50 207 70 196Q90 207 110 198Q130 207 150 196Q170 207 192 194C164 166 124 134 110 98Z'
+  ];
+  const strings = [[[88, 62], [110, 80], [132, 62]], [[66, 114], [110, 142], [154, 114]], [[40, 172], [110, 208], [180, 172]]];
+  const cols = [['xLR', 'xHR'], ['xLY', 'xHY'], ['xLG', 'xHG'], ['xLB', 'xHB']];
+  let lights = '', n = 0;
+  strings.forEach((s) => {
+    lights += `<path d="M${s[0][0]} ${s[0][1]}Q${s[1][0]} ${s[1][1]} ${s[2][0]} ${s[2][1]}" fill="none" stroke="#10241a" stroke-width="1" opacity=".75"/>`;
+    for (let i = 0; i < 6; i++) {
+      const [x, y] = q(s[0], s[1], s[2], (i + .5) / 6), c = cols[n % 4]; n++;
+      lights += `<g class="xl xl${n % 3}"><circle cx="${x.toFixed(1)}" cy="${(y + 3).toFixed(1)}" r="8" fill="url(#${c[1]})"/><circle cx="${x.toFixed(1)}" cy="${(y + 3).toFixed(1)}" r="2.7" fill="url(#${c[0]})"/><circle cx="${(x - .8).toFixed(1)}" cy="${(y + 2.2).toFixed(1)}" r=".9" fill="#fff" opacity=".9"/></g>`;
+    }
+  });
+  const bauble = (x, y, r, g) => `<g><line x1="${x}" y1="${y - r - 4}" x2="${x}" y2="${y - r}" stroke="#d9a520" stroke-width=".8"/><rect x="${x - 1.6}" y="${y - r - 2}" width="3.2" height="2.4" rx=".6" fill="#e8b92e"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#${g})"/><ellipse cx="${x - r * .32}" cy="${y - r * .38}" rx="${r * .32}" ry="${r * .2}" fill="#fff" opacity=".85"/></g>`;
+  const baubles = [[94, 86, 4.6, 'xBR'], [126, 84, 4.4, 'xBG'], [74, 132, 5.2, 'xBB'], [110, 148, 5.4, 'xBR'], [148, 130, 5, 'xBP'], [52, 188, 5.6, 'xBG'], [92, 202, 5.8, 'xBB'], [132, 200, 5.6, 'xBR'], [172, 187, 5.4, 'xBP']].map((b) => bauble(...b)).join('');
+  const snow = [[86, 90, 6, 2.2, -16], [110, 95, 6.5, 2.3, 0], [134, 90, 6, 2.2, 16], [66, 137, 6.5, 2.4, -16], [96, 144, 6.5, 2.4, -3], [124, 144, 6.5, 2.4, 3], [154, 137, 6.5, 2.4, 16], [48, 192, 7, 2.6, -16], [82, 200, 7, 2.6, -5], [138, 200, 7, 2.6, 5], [172, 192, 7, 2.6, 16]]
+    .map((e) => `<ellipse cx="${e[0]}" cy="${e[1]}" rx="${e[2]}" ry="${e[3]}" transform="rotate(${e[4]} ${e[0]} ${e[1]})" fill="url(#xSnow)" opacity=".92"/>`).join('');
+  const star = (() => { const pts = []; for (let i = 0; i < 10; i++) { const r = i % 2 ? 4.8 : 11.5, a = -Math.PI / 2 + i * Math.PI / 5; pts.push((110 + r * Math.cos(a)).toFixed(1) + ',' + (20 + r * Math.sin(a)).toFixed(1)); } return pts.join(' '); })();
+  const gift = (x, y, w, h, g, rib) => `<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" fill="url(#${g})"/><path d="M${x} ${y}l5-5h${w}l-5 5z" fill="#fff" opacity=".28"/><path d="M${x + w} ${y}l5-5v${h}l-5 5z" fill="#000" opacity=".25"/><rect x="${x + w / 2 - 2.4}" y="${y}" width="4.8" height="${h}" fill="url(#xRib)"/><rect x="${x}" y="${y + h * .38}" width="${w}" height="4" fill="url(#xRib)"/><path d="M${x + w / 2} ${y}c-8-9-13-1-6 1M${x + w / 2} ${y}c8-9 13-1 6 1" fill="none" stroke="#f4c542" stroke-width="2.2" stroke-linecap="round"/></g>`;
+  return `<svg viewBox="0 0 220 252" width="220" height="252" aria-hidden="true">
+    <ellipse cx="112" cy="240" rx="104" ry="11" fill="url(#xGround)"/>
+    <rect x="98" y="196" width="24" height="34" rx="3" fill="url(#xTrunk)"/>
+    ${tiers.map((d) => `<path d="${d}" fill="url(#xTier)"/><path d="${d}" fill="url(#xTierShade)"/>`).join('')}
+    ${snow}${lights}${baubles}
+    <circle cx="110" cy="20" r="26" fill="url(#xHW)" class="xstar"/><polygon points="${star}" fill="url(#xStar)" stroke="#b45309" stroke-width=".6" stroke-linejoin="round"/>
+    ${gift(30, 212, 34, 24, 'xGiftR')}${gift(156, 218, 30, 20, 'xGiftB')}${gift(124, 226, 22, 14, 'xGiftG')}
+  </svg>`;
+})();
 const fmtSeasonEnd = (d) => { try { return new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }); } catch { return d; } };
 const THEMES = {
   christmas: {
     label: 'Christmas',
-    fall: { count: 46 },
+    fall: { count: 90 },
     announce: (sn) => `Merry Christmas from ZUPA${sn.couponCode ? ` &nbsp;·&nbsp; Use code <b>${esc(sn.couponCode)}</b> for <b>${sn.couponPercent}% off</b>` : ''}<span class="hide-sm">&nbsp;·&nbsp; Free delivery on orders over <b id="annFree">Le 3,500</b></span>`,
     banner: (sn) => `<section class="season-banner xmas" aria-label="${esc(sn.headline)}">
-      <span class="sb-flake f1">${flakeSVG(120, .22)}</span><span class="sb-flake f2">${flakeSVG(64, .3)}</span><span class="sb-flake f3">${flakeSVG(40, .35)}</span>
+      <div class="sb-bokeh" aria-hidden="true">${[[8, 22, 70, 'rgba(255,255,255,.55)', 0], [22, 66, 46, 'rgba(255,224,160,.6)', 1.2], [38, 14, 34, 'rgba(255,255,255,.5)', 2.4], [52, 58, 60, 'rgba(190,230,255,.6)', .6], [66, 20, 52, 'rgba(255,200,200,.5)', 1.8], [78, 64, 40, 'rgba(255,255,255,.5)', 3], [90, 30, 64, 'rgba(255,236,170,.55)', .9]].map(([l, t, z, c, d]) => `<i style="left:${l}%;top:${t}%;--s:${z}px;--c:${c};animation-delay:${d}s"></i>`).join('')}</div>
+      <div class="sb-layer sb-flakes" style="--k:16" aria-hidden="true"><span class="sb-flake f1">${flakeSVG(120, .5)}</span><span class="sb-flake f2">${flakeSVG(64, .6)}</span><span class="sb-flake f3">${flakeSVG(44, .7)}</span><span class="sb-flake f4">${flakeSVG(30, .75)}</span><span class="sb-flake f5">${flakeSVG(54, .55)}</span></div>
       <div class="sb-inner">
         <span class="sb-kicker">${flakeSVG(14, 1)} Season of giving</span>
         <h2>${esc(sn.headline)}</h2>
@@ -281,7 +338,8 @@ const THEMES = {
         </div>
         ${sn.end ? `<div class="sb-end">Offer ends ${esc(fmtSeasonEnd(sn.end))}</div>` : ''}
       </div>
-      <div class="sb-tree">${TREE_SVG}</div>
+      <svg class="sb-hills sb-layer" style="--k:-8" viewBox="0 0 1200 80" preserveAspectRatio="none" aria-hidden="true"><path d="M-20 42C140 8 330 10 500 34S820 58 1010 26S1160 20 1230 32V90H-20Z" fill="url(#xHill2)"/><path d="M-20 60C200 34 390 40 570 54S920 72 1230 44V90H-20Z" fill="url(#xHill1)"/></svg>
+      <div class="sb-tree sb-layer" style="--k:30" aria-hidden="true"><div class="sb-tree-in">${TREE_SVG}</div></div>
     </section>`,
     sectionTitle: 'Christmas gift ideas', sectionSub: 'Something special for everyone on your list'
   }
@@ -308,6 +366,7 @@ function stopFall() {
   if (!fall) return;
   cancelAnimationFrame(fall.raf); removeEventListener('resize', fall.size); fall.cv.remove(); fall = null;
 }
+/* Snow with depth: far flakes are small, slow and sharp; near flakes are big, fast and out of focus, and the wind sways them all. */
 function startFall(cfg) {
   if (fall || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
   const cv = document.createElement('canvas'); cv.id = 'fallCanvas'; cv.setAttribute('aria-hidden', 'true'); document.body.appendChild(cv);
@@ -315,24 +374,76 @@ function startFall(cfg) {
   let W = 0, H = 0;
   const size = () => { const dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
   size(); addEventListener('resize', size);
-  const n = W < 760 ? Math.round(cfg.count * 0.6) : cfg.count;
-  const fl = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 1.2 + Math.random() * 2.8, v: 0.35 + Math.random() * 0.9, d: Math.random() * 6.28, s: 0.4 + Math.random() * 0.9 }));
+  const spr = (kind) => {
+    const S = 64, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+    if (kind === 'soft') {
+      const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.3, 'rgba(255,255,255,.95)'); r.addColorStop(.55, 'rgba(196,222,255,.6)'); r.addColorStop(1, 'rgba(140,184,245,0)');
+      g.fillStyle = r; g.fillRect(0, 0, S, S);
+    } else {
+      g.translate(32, 32); g.strokeStyle = 'rgba(255,255,255,.98)'; g.lineWidth = 2.2; g.lineCap = 'round'; g.shadowColor = 'rgba(96,150,235,.95)'; g.shadowBlur = 6;
+      for (let i = 0; i < 6; i++) { g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -25); g.moveTo(0, -12); g.lineTo(-6, -19); g.moveTo(0, -12); g.lineTo(6, -19); g.stroke(); }
+    }
+    return c;
+  };
+  const soft = spr('soft'), crystal = spr('crystal');
+  const n = W < 760 ? Math.round(cfg.count * 0.55) : cfg.count;
+  const mk = () => { const z = Math.pow(Math.random(), 1.6); return { x: Math.random() * W, y: Math.random() * H, z, sz: 5 + z * 20, v: 0.35 + z * 1.7, ph: Math.random() * 6.28, sw: 0.25 + Math.random() * 0.7, rot: Math.random() * 6.28, rs: (Math.random() - .5) * .03, cr: z > .35 && z < .8 && Math.random() < .35, a: 0.5 + z * 0.4 }; };
+  const fl = Array.from({ length: n }, mk).sort((a, b) => a.z - b.z);
   fall = { cv, size, raf: 0 };
-  const tick = () => {
+  let last = performance.now();
+  const tick = (ts) => {
     if (!fall) return;
+    const dt = Math.min(3, (ts - last) / 16.7 || 1); last = ts;
     if (!document.hidden) {
       ctx.clearRect(0, 0, W, H);
+      const wind = Math.sin(ts * 0.00035) * 0.55 + 0.12;
       for (const f of fl) {
-        f.y += f.v; f.d += 0.012; f.x += Math.sin(f.d) * f.s * 0.5;
-        if (f.y > H + 6) { f.y = -6; f.x = Math.random() * W; }
-        if (f.x > W + 6) f.x = -6; else if (f.x < -6) f.x = W + 6;
-        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fillStyle = 'rgba(125,185,250,.5)'; ctx.fill();
-        ctx.beginPath(); ctx.arc(f.x, f.y, f.r * 0.55, 0, 6.283); ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fill();
+        f.y += f.v * dt; f.ph += 0.014 * dt; f.rot += f.rs * dt;
+        f.x += (Math.sin(f.ph) * f.sw * 0.5 + wind * (0.35 + f.z * 1.4)) * dt;
+        if (f.y > H + f.sz) { f.y = -f.sz; f.x = Math.random() * W; }
+        if (f.x > W + f.sz) f.x = -f.sz; else if (f.x < -f.sz) f.x = W + f.sz;
+        const near = f.z > .8;                       // out of focus: bigger, softer, fainter
+        ctx.globalAlpha = near ? 0.55 : f.a;
+        if (f.cr) { ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot); const d = f.sz * 0.9; ctx.drawImage(crystal, -d / 2, -d / 2, d, d); ctx.restore(); }
+        else { const d = near ? f.sz * 1.35 : f.sz; ctx.drawImage(soft, f.x - d / 2, f.y - d / 2, d, d); }
       }
+      ctx.globalAlpha = 1;
     }
     fall.raf = requestAnimationFrame(tick);
   };
-  tick();
+  fall.raf = requestAnimationFrame(tick);
+}
+/* Garland: a sagging wire with glass bulbs that glow and twinkle. Redrawn to fit the window. */
+function drawGarland(g) {
+  const W = Math.max(innerWidth, 320), k = W < 760 ? 0.7 : 1, UW = W / k, sw = 130, hex = ['L R', 'L Y', 'L G', 'L B'];
+  const col = [['xLR', 'xHR'], ['xLY', 'xHY'], ['xLG', 'xHG'], ['xLB', 'xHB']];
+  let wire = '', bulbs = '', n = 0;
+  for (let x = -10; x < UW + sw; x += sw) {
+    wire += `M${x} 2Q${x + sw / 2} 26 ${x + sw} 2`;
+    for (let i = 0; i < 3; i++) {
+      const t = (i + .5) / 3, bx = (1 - t) * (1 - t) * x + 2 * (1 - t) * t * (x + sw / 2) + t * t * (x + sw), by = (1 - t) * (1 - t) * 2 + 2 * (1 - t) * t * 26 + t * t * 2;
+      const c = col[n % 4]; n++;
+      bulbs += `<g class="gb gb${n % 4}" transform="translate(${bx.toFixed(1)} ${by.toFixed(1)}) rotate(${((x + sw / 2 - bx) * .12).toFixed(1)})"><circle cy="11" r="13" fill="url(#${c[1]})"/><rect x="-2.6" y="0" width="5.2" height="5" rx="1" fill="#2a2a2e"/><ellipse cy="10.5" rx="4.6" ry="6.4" fill="url(#${c[0]})"/><ellipse cx="-1.5" cy="8" rx="1.3" ry="2.2" fill="#fff" opacity=".85"/></g>`;
+    }
+  }
+  g.innerHTML = `<svg width="${W}" height="${Math.round(40 * k)}" aria-hidden="true"><g transform="scale(${k})"><path d="${wire}" fill="none" stroke="#1d1d22" stroke-width="1.6"/>${bulbs}</g></svg>`;
+}
+/* Mouse parallax: the banner layers (tree, snowflakes, hills) shift by different amounts so it feels like depth. */
+function bindParallax() {
+  if (bindParallax.done || !window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  bindParallax.done = true;
+  let raf = 0, cur = null, ev = null;
+  const apply = () => {
+    raf = 0; if (!ev) return;
+    const t = ev.target && ev.target.closest ? ev.target.closest('.season-banner') : null;
+    if (cur && cur !== t) { cur.style.setProperty('--mx', 0); cur.style.setProperty('--my', 0); }
+    cur = t; if (!t) return;
+    const r = t.getBoundingClientRect();
+    t.style.setProperty('--mx', (((ev.clientX - r.left) / r.width) * 2 - 1).toFixed(3));
+    t.style.setProperty('--my', (((ev.clientY - r.top) / r.height) * 2 - 1).toFixed(3));
+  };
+  document.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; ev = e; if (!raf) raf = requestAnimationFrame(apply); }, { passive: true });
 }
 function applySeason() {
   const sn = seasonNow(), body = document.body, ann = $('.announce');
@@ -345,8 +456,11 @@ function applySeason() {
   }
   const T = THEMES[sn.theme];
   body.dataset.season = sn.theme;
+  if (!$('#seasonDefs')) body.insertAdjacentHTML('beforeend', SEASON_DEFS);
   if (ann) { ann.innerHTML = (state.settings.seasonLive ? '' : '<b class="prev-tag">PREVIEW</b> ') + T.announce(sn); ann.dataset.on = '1'; }
-  if (hdr && !g) { g = document.createElement('div'); g.id = 'garland'; g.className = 'garland'; g.setAttribute('aria-hidden', 'true'); hdr.appendChild(g); }
+  if (hdr && !g) { g = document.createElement('div'); g.id = 'garland'; g.className = 'garland'; g.setAttribute('aria-hidden', 'true'); hdr.appendChild(g); drawGarland(g); }
+  if (!applySeason.rs) { applySeason.rs = 1; let tm = 0; addEventListener('resize', () => { clearTimeout(tm); tm = setTimeout(() => { const gg = $('#garland'); if (gg) drawGarland(gg); }, 200); }); }
+  bindParallax();
   if (T.fall) startFall(T.fall);
 }
 

@@ -751,3 +751,51 @@ body[data-season="christmas"] .section-head h2{position:relative}
 @media (max-width:760px){.garland{height:20px;width:166.7%;transform:scale(.6);transform-origin:top left}}
 
 body.in-admin #fallCanvas,body.in-admin .garland{display:none}
+
+/* ============ Seasons v2: depth, light and 3D ============ */
+.season-banner{perspective:1100px;min-height:300px;
+  background:
+    radial-gradient(120% 90% at 18% 0%,rgba(255,255,255,.28),transparent 55%),
+    radial-gradient(80% 70% at 85% 100%,rgba(70,40,170,.45),transparent 60%),
+    linear-gradient(100deg,#1fb8ec 0%,#3b82f6 50%,#6a4fe0 100%)}
+.season-banner .sb-inner{padding-bottom:64px}
+.sb-layer{transform:translate3d(calc(var(--mx,0)*var(--k,0)*1px),calc(var(--my,0)*var(--k,0)*.55px),0);transition:transform .28s ease-out;will-change:transform}
+.sb-bokeh{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.sb-bokeh i{position:absolute;width:var(--s);height:var(--s);border-radius:50%;background:radial-gradient(circle,var(--c),transparent 68%);filter:blur(1.5px);animation:bk 7s ease-in-out infinite alternate}
+@keyframes bk{from{transform:translateY(0) scale(1);opacity:.55}to{transform:translateY(-14px) scale(1.15);opacity:1}}
+.sb-flakes{position:absolute;inset:0;z-index:1;pointer-events:none}
+.sb-flake{position:absolute;bottom:auto;perspective:380px;animation:sbFloat 9s ease-in-out infinite alternate;filter:drop-shadow(0 0 7px rgba(255,255,255,.75))}
+.sb-flake svg{display:block;transform-style:preserve-3d;animation:sb3d 16s linear infinite}
+.sb-flake.f1{right:19%;top:-14px}.sb-flake.f2{right:9%;top:46%;animation-duration:11s}.sb-flake.f3{right:30%;top:58%;animation-duration:8s}
+.sb-flake.f4{right:41%;top:12%;animation-duration:10s}.sb-flake.f5{right:3%;top:8%;animation-duration:12s}
+.sb-flake.f2 svg{animation-duration:12s;animation-direction:reverse}.sb-flake.f3 svg{animation-duration:9s}.sb-flake.f4 svg{animation-duration:11s}
+@keyframes sb3d{from{transform:rotateX(18deg) rotateY(0) rotateZ(0)}to{transform:rotateX(18deg) rotateY(360deg) rotateZ(360deg)}}
+@keyframes sbFloat{from{translate:0 0}to{translate:-10px 16px}}
+.sb-hills{position:absolute;left:-2%;right:-2%;bottom:-1px;width:104%;height:58px;z-index:2;pointer-events:none;filter:drop-shadow(0 -3px 6px rgba(20,40,120,.22))}
+.season-banner .sb-tree{position:absolute;right:max(24px,calc((100% - 1200px)/2 + 8px));bottom:14px;z-index:3;filter:drop-shadow(0 14px 16px rgba(8,18,70,.4));transform:translate3d(calc(var(--mx,0)*var(--k)*1px),calc(var(--my,0)*var(--k)*.4px),0) rotateY(calc(var(--mx,0)*-7deg));transform-origin:50% 100%}
+.sb-tree-in{transform-origin:50% 100%;animation:sway 6s ease-in-out infinite alternate}
+.sb-tree svg{display:block;width:210px;height:auto}
+@keyframes sway{from{transform:rotate(-.7deg)}to{transform:rotate(.7deg)}}
+.xl{animation:xtw 2.2s ease-in-out infinite}.xl1{animation-delay:.7s}.xl2{animation-delay:1.4s}
+@keyframes xtw{0%,100%{opacity:1}50%{opacity:.35}}
+.xstar{animation:xst 2.8s ease-in-out infinite;transform-origin:110px 20px;transform-box:view-box}
+@keyframes xst{0%,100%{opacity:.7;transform:scale(1)}50%{opacity:1;transform:scale(1.25)}}
+/* garland: glass bulbs on a sagging wire */
+.garland{height:auto;border-top:0;overflow:visible}
+.garland::before,.garland::after{content:none;animation:none}
+.garland svg{display:block}
+.gb{animation:gtw 2.4s ease-in-out infinite}.gb1{animation-delay:.6s}.gb2{animation-delay:1.2s}.gb3{animation-delay:1.8s}
+@keyframes gtw{0%,100%{opacity:1}50%{opacity:.55}}
+@media (max-width:1020px){.sb-tree svg{width:170px}.sb-flake.f3,.sb-flake.f4{display:none}}
+@media (max-width:760px){
+  .season-banner{min-height:0}
+  .season-banner .sb-inner{padding-bottom:62px}
+  .season-banner .sb-tree{right:6px;bottom:10px;transform:none;filter:drop-shadow(0 8px 10px rgba(8,18,70,.4))}
+  .sb-tree svg{width:112px}
+  .sb-hills{height:36px}
+  .sb-flake.f1{right:34%;top:-12px;transform:scale(.7)}.sb-flake.f2,.sb-flake.f5{display:none}
+  .garland{height:auto;width:100%;transform:none}
+}
+@media (prefers-reduced-motion:reduce){.sb-flake,.sb-flake svg,.sb-bokeh i,.sb-tree-in,.xl,.xstar,.gb{animation:none}.sb-layer{transition:none}}
+
+.sb-tree svg{overflow:visible}
