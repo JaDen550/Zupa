@@ -60,10 +60,20 @@ export function AppProvider({ children }) {
       setBaseUrl(useUrl); setServerUrlState(useUrl);
       setCurrencyState('SLE'); setCartState(cartS); setWishlistState(wish);
       if (cachedSettings) setSettings(cachedSettings);
-      setUnauthorizedHandler(signOutLocal);
+      // A single failed check must not sign anyone out (e.g. the server was waking up as the customer came back from paying):
+      // look again after a moment and only sign out if the server still rejects the saved sign-in.
+      let checking = false;
+      setUnauthorizedHandler(async () => {
+        if (checking) return; checking = true;
+        try {
+          await new Promise((r) => setTimeout(r, 1800));
+          const r = await api('/api/auth/me'); setUser(r.user);
+        } catch (e) { if (e.status === 401) await signOutLocal(); }
+        finally { checking = false; }
+      });
       if (tok) {
         setToken(tok);
-        try { const r = await api('/api/auth/me'); setUser(r.user); } catch (e) { if (e.status === 401) await signOutLocal(); }
+        try { const r = await api('/api/auth/me'); setUser(r.user); } catch (e) { if (e.status === 401) { /* the handler above double-checks, then signs out only if still rejected */ } }
       }
       await refreshSettings();
       setReady(true);

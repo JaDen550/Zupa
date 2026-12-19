@@ -805,8 +805,8 @@ app.post('/api/orders', auth, (req, res) => {
   } // cod: no payment record until delivered / admin records it
 
   save();
-  notify('new-order alert', alertTargets(), () => mailer.newOrderAlert(order, req.user.name));
-  if (req.user.email && !/@zupa\.sl$/i.test(req.user.email)) notify('order confirmation', req.user.email, () => mailer.orderConfirmation(order, req.user.name));
+  // Online-payment orders are only announced once the money has arrived (or the customer switches to another method).
+  if (method === 'monime') { order.emailsPending = true; save(); } else sendOrderEmails(order);
   res.json({ order, payment });
 });
 
@@ -840,6 +840,7 @@ app.post('/api/orders/:id/payment-method', auth, (req, res) => {
     db.payments.push(payment);
   }
   order.paymentMethod = method; order.updatedAt = nowIso;
+  if (method !== 'monime' && order.emailsPending) sendOrderEmails(order);   // chose to pay another way: the order is now real
   save();
   res.json({ order, payment });
 });
@@ -866,12 +867,20 @@ async function monime(method, path, body, idem) {
 const siteBase = (req) => String(process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || ((req.headers['x-forwarded-proto'] || 'http') + '://' + req.headers.host)).replace(/\/+$/, '');
 const leMinor = (o) => Math.round(o.totalUSD * o.exchangeRate * 100);   // Monime wants whole minor units (SLE 1.00 = 100)
 const sessionIds = (p) => [p.sessionId, ...(p.sessionIds || [])].filter(Boolean);
+function sendOrderEmails(o) {
+  o.emailsPending = false;
+  const cust = db.users.find((u) => u.id === o.userId);
+  if (!cust) return;
+  notify('new-order alert', alertTargets(), () => mailer.newOrderAlert(o, cust.name));
+  if (cust.email && !/@zupa\.sl$/i.test(cust.email)) notify('order confirmation', cust.email, () => mailer.orderConfirmation(o, cust.name));
+}
 function monimePaid(o, pay, sess) {
   if (pay.status === 'completed') return;
   const nowIso = new Date().toISOString();
   pay.status = 'completed'; pay.reference = String(sess.orderNumber || sess.id || ''); pay.note = 'Paid online'; pay.verified = true; pay.updatedAt = nowIso;
   o.paymentStatus = 'paid'; if (o.status === 'awaiting_payment') o.status = 'paid'; o.updatedAt = nowIso;
   if (o.status === 'cancelled') { startRefund(o); }   // money arrived for an order we had already cancelled: it must go back
+  if (o.emailsPending) sendOrderEmails(o);
   notifyUser(o.userId, { type: 'order', orderId: o.id, title: 'Payment received', body: `We received your payment for order ${o.id}. Thank you!`, link: '#/order/' + o.id });
   notify('payment received', alertTargets(), () => mailer.paymentReceivedAlert(o, pay));
 }
