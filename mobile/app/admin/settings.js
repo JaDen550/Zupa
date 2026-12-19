@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
+import { Text } from '../../components/ScaledText';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../lib/api';
 import { C } from '../../lib/theme';

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { Text } from '../components/ScaledText';
 import { useRouter } from 'expo-router';
 import { useApp } from '../context/AppContext';
 import { C } from '../lib/theme';

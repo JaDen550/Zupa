@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, Text } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable } from 'react-native';
+import { Text } from '../components/ScaledText';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../lib/api';
 import { useApp } from '../context/AppContext';

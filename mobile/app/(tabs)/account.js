@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
+import { Text } from '../../components/ScaledText';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useApp } from '../../context/AppContext';
@@ -100,23 +101,6 @@ export default function Account() {
           </Card>
         ) : null}
 
-        {__DEV__ ? <Card>
-          <Pressable onPress={() => setShowServer((s) => !s)} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={{ fontWeight: '800', color: C.ink }}>Server address</Text>
-            <Ionicons name={showServer ? 'chevron-up' : 'chevron-down'} size={18} color={C.muted} />
-          </Pressable>
-          <Text style={{ color: C.muted, fontSize: 12.5, marginTop: 2 }}>{serverUrl}</Text>
-          <Text style={{ color: C.muted, fontSize: 12.5, marginTop: 2 }}>{`Season: ${settings.season ? settings.season.theme : 'not received'} · live: ${settings.seasonLive ? 'yes' : 'no'}`}</Text>
-          {showServer ? (
-            <View style={{ marginTop: 12 }}>
-              <Field value={url} onChangeText={setUrl} keyboardType="url" placeholder={DEFAULT_API_URL} />
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Button title="Save" small onPress={async () => { await setServerUrl(url); toast('Server updated'); }} style={{ flex: 1 }} />
-                <Button title="Reset" small variant="outline" onPress={async () => { setUrl(DEFAULT_API_URL); await setServerUrl(DEFAULT_API_URL); }} style={{ flex: 1 }} />
-              </View>
-            </View>
-          ) : null}
-        </Card> : null}
 
         {user ? (
           <Card style={{ paddingVertical: 4 }}>

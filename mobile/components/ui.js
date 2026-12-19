@@ -1,7 +1,6 @@
 import React from 'react';
-import {
-  ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, TextInput, View
-} from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Text, TextInput } from './ScaledText';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { C, R, STATUS, shadow } from '../lib/theme';
