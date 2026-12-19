@@ -24,6 +24,7 @@ function Shell() {
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
+          headerTitleAllowFontScaling: false,
           headerStyle: { backgroundColor: '#fff' }, headerTintColor: C.brandD,
           headerTitleStyle: { fontWeight: '800', color: C.ink }, headerShadowVisible: false,
           contentStyle: { backgroundColor: C.bg }, headerBackTitle: 'Back'

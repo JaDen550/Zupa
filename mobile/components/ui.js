@@ -139,24 +139,25 @@ export function Page({ children, onRefresh, refreshing, contentStyle, ...rest })
 export function Row({ label, value, bold, color }) {
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}>
-      <Text style={{ color: bold ? C.ink : C.ink2, fontWeight: bold ? '800' : '400', fontSize: bold ? 17 : 14.5 }}>{label}</Text>
-      <Text style={{ color: color || (bold ? C.brandD : C.ink), fontWeight: bold ? '800' : '600', fontSize: bold ? 17 : 14.5 }}>{value}</Text>
+      <Text style={{ color: bold ? C.ink : C.ink2, fontWeight: bold ? '800' : '400', fontSize: bold ? 16 : 13.5 }}>{label}</Text>
+      <Text style={{ color: color || (bold ? C.brandD : C.ink), fontWeight: bold ? '800' : '600', fontSize: bold ? 16 : 13.5 }}>{value}</Text>
     </View>
   );
 }
 
-export function Stepper({ value, onChange, min = 1, max = 99 }) {
+export function Stepper({ value, onChange, min = 1, max = 99, small }) {
+  const bs = small ? 26 : 34;
   const btn = (txt, on, off) => (
     <Pressable onPress={off ? undefined : on} style={{
-      width: 34, height: 34, borderRadius: 17, backgroundColor: off ? C.line : C.brandL, alignItems: 'center', justifyContent: 'center'
+      width: bs, height: bs, borderRadius: bs / 2, backgroundColor: off ? C.line : small ? '#f3f3f3' : C.brandL, alignItems: 'center', justifyContent: 'center'
     }}>
-      <Text style={{ fontSize: 18, fontWeight: '800', color: C.brandD }}>{txt}</Text>
+      <Text style={{ fontSize: small ? 16 : 18, fontWeight: '800', color: small ? C.ink : C.brandD }}>{txt}</Text>
     </Pressable>
   );
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: small ? 8 : 12 }}>
       {btn('−', () => onChange(value - 1), value <= min)}
-      <Text style={{ fontWeight: '800', fontSize: 16, minWidth: 22, textAlign: 'center' }}>{value}</Text>
+      <Text style={{ fontWeight: '800', fontSize: small ? 14 : 16, minWidth: small ? 18 : 22, textAlign: 'center' }}>{value}</Text>
       {btn('+', () => onChange(value + 1), value >= max)}
     </View>
   );

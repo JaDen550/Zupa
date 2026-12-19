@@ -24,6 +24,7 @@ export default function AdminLayout() {
   return (
     <Tabs
       screenOptions={({ route }) => ({
+        headerTitleAllowFontScaling: false, tabBarAllowFontScaling: false,
         headerLeft: back(route.name),
         tabBarActiveTintColor: C.purple, tabBarInactiveTintColor: C.muted,
         tabBarLabelStyle: { fontWeight: '700', fontSize: 11 },

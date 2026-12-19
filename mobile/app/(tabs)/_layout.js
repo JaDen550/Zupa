@@ -22,11 +22,12 @@ export default function TabsLayout() {
     <Tabs
       backBehavior="history"
       screenOptions={{
+        headerTitleAllowFontScaling: false, tabBarAllowFontScaling: false,
         headerRight: () => <HeaderActions />,
         tabBarActiveTintColor: C.brand, tabBarInactiveTintColor: '#8a8a8a',
         tabBarStyle: { backgroundColor: '#fff', borderTopColor: C.line, height: 58, paddingBottom: 6, paddingTop: 4 },
         tabBarBadgeStyle: { backgroundColor: '#e11d2e', color: '#fff', fontWeight: '800', fontSize: 10.5 },
-        tabBarLabelStyle: { fontWeight: '700', fontSize: 11 },
+        tabBarLabelStyle: { fontWeight: '700', fontSize: 10.5 },
         headerStyle: { backgroundColor: '#fff' }, headerShadowVisible: false,
         headerTitleStyle: { fontWeight: '800', color: C.ink }, sceneStyle: { backgroundColor: C.bg }
       }}>
