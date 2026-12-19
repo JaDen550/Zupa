@@ -2573,14 +2573,15 @@ async function adminCoupons(c) {
     <div class="admin-grid-2">
       <div class="table-wrap">
         <table class="dtable">
-          <thead><tr><th>Code</th><th>Discount</th><th>Status</th><th>Created</th><th></th></tr></thead>
+          <thead><tr><th>Code</th><th>Discount</th><th>Status</th><th>Created</th><th>Created by</th><th></th></tr></thead>
           <tbody>
             ${list.map(cp => `<tr>
               <td><b style="font-size:15.5px;letter-spacing:1px">${esc(cp.code)}</b></td>
               <td><b>−${cp.percent}%</b></td>
               <td>${cp.active ? '<span class="pill completed">active</span>' : '<span class="pill cancelled">inactive</span>'}</td>
-              <td>${fmtDay(cp.createdAt)}</td>
-              <td>${cp.active ? `<button class="btn danger sm" data-dc="${esc(cp.code)}">Deactivate</button>` : ''}</td>
+              <td style="white-space:nowrap">${fmtDay(cp.createdAt)}</td>
+              <td>${cp.createdBy ? esc(cp.createdBy) : '<span class="muted">Not recorded</span>'}</td>
+              <td style="white-space:nowrap;text-align:right">${cp.active ? `<button class="btn ghost sm" data-dc="${esc(cp.code)}">Deactivate</button> ` : ''}<button class="btn danger sm" data-rm="${esc(cp.code)}" title="Remove coupon" aria-label="Remove coupon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg></button></td>
             </tr>`).join('')}
           </tbody>
         </table>
@@ -2604,6 +2605,12 @@ async function adminCoupons(c) {
     confirmDialog('Deactivate coupon?', 'Customers will no longer be able to use ' + b.dataset.dc + '.', async () => {
       await api('/api/admin/coupons/' + b.dataset.dc, { method: 'DELETE' });
       toast('Coupon deactivated'); adminCoupons(c);
+    }, true);
+  }));
+  $$('[data-rm]', c).forEach(b => b.addEventListener('click', () => {
+    confirmDialog('Remove coupon?', 'This permanently deletes ' + b.dataset.rm + '. Past orders that used it are not affected.', async () => {
+      await api('/api/admin/coupons/' + b.dataset.rm + '/remove', { method: 'DELETE' });
+      toast('Coupon removed'); adminCoupons(c);
     }, true);
   }));
 }

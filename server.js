@@ -1678,8 +1678,9 @@ app.post('/api/admin/coupons', (req, res) => {
   const pc = parseInt(percent, 10);
   if (!c || !(pc > 0 && pc <= 90)) return res.status(400).json({ error: 'Enter a code and a percent between 1 and 90.' });
   if (db.coupons.find((x) => x.code === c)) return res.status(400).json({ error: 'Coupon already exists.' });
-  const coupon = { code: c, percent: pc, active: true, createdAt: new Date().toISOString() };
+  const coupon = { code: c, percent: pc, active: true, createdAt: new Date().toISOString(), createdBy: req.user.name, createdById: req.user.id };
   db.coupons.push(coupon);
+  logAudit(req, 'coupon.create', c + ' ' + pc + '%');
   save();
   res.json(coupon);
 });
@@ -1687,6 +1688,17 @@ app.delete('/api/admin/coupons/:code', (req, res) => {
   const c = db.coupons.find((x) => x.code === req.params.code.toUpperCase());
   if (!c) return res.status(404).json({ error: 'Coupon not found.' });
   c.active = false;
+  logAudit(req, 'coupon.deactivate', c.code);
+  save();
+  res.json({ ok: true });
+});
+// Permanently remove a coupon (past orders keep the code they used).
+app.delete('/api/admin/coupons/:code/remove', (req, res) => {
+  const code = req.params.code.toUpperCase();
+  const i = db.coupons.findIndex((x) => x.code === code);
+  if (i < 0) return res.status(404).json({ error: 'Coupon not found.' });
+  db.coupons.splice(i, 1);
+  logAudit(req, 'coupon.remove', code);
   save();
   res.json({ ok: true });
 });
