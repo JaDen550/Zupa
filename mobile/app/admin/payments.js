@@ -27,7 +27,7 @@ export default function AdminPayments() {
       setBusy(p.id);
       try {
         await api('/api/admin/payments/' + p.id, { method: 'POST', body: { action } });
-        toast(action === 'complete' ? 'Payment verified ✓' : 'Payment rejected'); await reload();
+        toast(action === 'complete' ? 'Payment verified' : 'Payment rejected'); await reload();
       } catch (e) { Alert.alert('Action failed', e.message); } finally { setBusy(''); }
     };
     Alert.alert(

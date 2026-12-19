@@ -1,20 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../lib/api';
 import { C, R } from '../../lib/theme';
-import { Chip, Empty, ErrorBox, Loading, Page } from '../../components/ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Empty, ErrorBox, Loading, Page, TextTab } from '../../components/ui';
 import ProductGrid from '../../components/ProductGrid';
 
 const SORTS = [
   { v: 'featured', l: 'Featured' }, { v: 'newest', l: 'Newest' },
-  { v: 'price-asc', l: 'Price ↑' }, { v: 'price-desc', l: 'Price ↓' }, { v: 'rating', l: 'Top rated' }
+  { v: 'price-asc', l: 'Price: low' }, { v: 'price-desc', l: 'Price: high' }, { v: 'rating', l: 'Top rated' }
 ];
 
 export default function Shop() {
   const params = useLocalSearchParams();
+  const insets = useSafeAreaInsets();
   const { settings } = useApp();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
@@ -43,23 +45,29 @@ export default function Shop() {
   }, [search, category, sort]);
 
   return (
-    <Page onRefresh={() => load(true)} refreshing={refreshing} stickyHeaderIndices={[0]}>
-      <View style={{ backgroundColor: C.bg, paddingBottom: 8 }}>
-        <View style={{ margin: 16, marginBottom: 10, backgroundColor: '#fff', borderRadius: R.m, borderWidth: 1.5, borderColor: C.line, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 }}>
+    <Page onRefresh={() => load(true)} refreshing={refreshing} stickyHeaderIndices={[0]} contentStyle={{ backgroundColor: '#fff' }}>
+      <View style={{ backgroundColor: '#fff', paddingTop: insets.top + 8, zIndex: 5 }}>
+        <View style={{ marginHorizontal: 12, height: 42, backgroundColor: '#f3f3f3', borderRadius: 21, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14 }}>
           <Ionicons name="search" size={18} color={C.muted} />
           <TextInput
-            value={search} onChangeText={setSearch} placeholder="Search products…" placeholderTextColor="#a8a29b"
-            returnKeyType="search" onSubmitEditing={() => { if (search.trim().length > 1) api('/api/search-log', { method: 'POST', auth: false, body: { term: search.trim() } }).catch(() => {}); }} style={{ flex: 1, paddingVertical: 12, paddingHorizontal: 8, fontSize: 15.5, color: C.ink }}
+            value={search} onChangeText={setSearch} placeholder="Search products" placeholderTextColor="#9a9a9a"
+            returnKeyType="search" onSubmitEditing={() => { if (search.trim().length > 1) api('/api/search-log', { method: 'POST', auth: false, body: { term: search.trim() } }).catch(() => {}); }}
+            style={{ flex: 1, paddingVertical: 0, paddingHorizontal: 8, fontSize: 15, color: C.ink }}
           />
           {search ? <Ionicons name="close-circle" size={18} color={C.muted} onPress={() => setSearch('')} /> : null}
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }}>
-          <Chip label="All" active={!category} onPress={() => setCategory('')} />
-          {settings.categories.map((c) => <Chip key={c} label={c} active={category === c} onPress={() => setCategory(c)} />)}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 6, marginTop: 4 }}>
+          <TextTab label="All" active={!category} onPress={() => setCategory('')} />
+          {settings.categories.map((c) => <TextTab key={c} label={c} active={category === c} onPress={() => setCategory(c)} />)}
         </ScrollView>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, marginTop: 8 }}>
-          {SORTS.map((s) => <Chip key={s.v} label={s.l} active={sort === s.v} onPress={() => setSort(s.v)} />)}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 8, gap: 8 }}>
+          {SORTS.map((s) => (
+            <Pressable key={s.v} onPress={() => setSort(s.v)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 4, backgroundColor: sort === s.v ? C.ink : '#f3f3f3' }}>
+              <Text style={{ fontSize: 12.5, fontWeight: '700', color: sort === s.v ? '#fff' : C.ink2 }}>{s.l}</Text>
+            </Pressable>
+          ))}
         </ScrollView>
+        <View style={{ height: 1, backgroundColor: C.line }} />
       </View>
 
       {error ? <ErrorBox message={error} onRetry={() => load()} />
@@ -67,7 +75,7 @@ export default function Shop() {
         : !list.length ? <Empty icon="search-outline" title="No products found" text="Try a different search or category." />
         : (
           <>
-            <Text style={{ paddingHorizontal: 16, color: C.muted, marginBottom: 10 }}>{list.length} product{list.length === 1 ? '' : 's'}</Text>
+            <Text style={{ paddingHorizontal: 12, color: C.muted, marginVertical: 10, fontSize: 12.5 }}>{list.length} product{list.length === 1 ? '' : 's'}</Text>
             <ProductGrid products={list} />
           </>
         )}

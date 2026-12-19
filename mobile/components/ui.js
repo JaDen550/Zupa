@@ -225,3 +225,24 @@ export function PasswordField({ label, value, onChangeText, strength, style, ...
     </View>
   );
 }
+
+/** Shein-style text tab: plain label with an underline when active. */
+export function TextTab({ label, active, onPress, strong }) {
+  return (
+    <Pressable onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 9, alignItems: 'center' }}>
+      <Text style={{ color: active ? C.ink : C.muted, fontWeight: active || strong ? '800' : '500', fontSize: 14.5 }}>{label}</Text>
+      <View style={{ height: 2.5, width: 22, borderRadius: 2, marginTop: 5, backgroundColor: active ? C.brand : 'transparent' }} />
+    </Pressable>
+  );
+}
+
+/** Centered title with a line on each side, as on Shein ("Recommended for you"). */
+export function CenterTitle({ children }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, marginTop: 22, marginBottom: 12 }}>
+      <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
+      <Text style={{ fontWeight: '800', fontSize: 15.5, color: C.ink, letterSpacing: 0.3 }}>{children}</Text>
+      <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
+    </View>
+  );
+}

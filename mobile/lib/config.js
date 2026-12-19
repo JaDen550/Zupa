@@ -1,9 +1,3 @@
-import { Platform } from 'react-native';
-
-// Default API address. Override at build time with EXPO_PUBLIC_API_URL,
-// or at runtime from Account → Server address (handy while developing).
-//  - Android emulator reaches your computer at 10.0.2.2
-//  - iOS simulator / web use localhost
-//  - A physical phone needs your computer's LAN IP, e.g. http://192.168.0.10:3000
-const fallback = Platform.OS === 'android' ? 'http://10.0.2.2:3000' : 'http://localhost:3000';
-export const DEFAULT_API_URL = (process.env.EXPO_PUBLIC_API_URL || fallback).replace(/\/+$/, '');
+// The live ZUPA server. Change it only while developing: Account → Server address (shown in development builds),
+// or start with EXPO_PUBLIC_API_URL=http://192.168.0.10:3000 npx expo start
+export const DEFAULT_API_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://zupa-dk45.onrender.com').replace(/\/+$/, '');

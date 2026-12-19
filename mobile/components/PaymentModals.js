@@ -59,7 +59,7 @@ export function TransferModal({ visible, payment, order, onClose, onSubmitted })
   const strong = { fontWeight: '800', color: C.ink };
 
   return (
-    <Sheet visible={visible} onClose={onClose} title={isMomo ? '📱 Mobile money' : '🏦 Bank transfer'}>
+    <Sheet visible={visible} onClose={onClose} title={isMomo ? 'Mobile money' : 'Bank transfer'}>
       <Text style={{ color: C.ink2, marginBottom: 12 }}>Your order <Text style={{ fontWeight: '800' }}>{order.id}</Text> is reserved. Pay it, then enter your {isMomo ? 'transaction ID' : 'reference'} below.</Text>
       <View style={{ backgroundColor: C.brandXL, borderRadius: R.m, padding: 14, marginBottom: 14, gap: 3 }}>
         <Text style={{ color: C.muted }}>Send exactly</Text>

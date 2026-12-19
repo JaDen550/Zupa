@@ -21,20 +21,19 @@ export default function HeaderActions({ light = false }) {
   const color = light ? '#fff' : C.ink;
   const Btn = ({ icon, label, href, badge }) => (
     <Pressable onPress={() => router.push(href)} accessibilityRole="button" accessibilityLabel={label} hitSlop={8}
-      style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: light ? 'rgba(255,255,255,0.2)' : C.brandL }}>
-      <Ionicons name={icon} size={21} color={light ? '#fff' : C.brandD} />
+      style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+      <Ionicons name={icon} size={24} color={light ? '#fff' : C.ink} />
       {badge > 0 ? (
-        <View style={{ position: 'absolute', top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-          <Text style={{ color: C.ink, fontSize: 10.5, fontWeight: '800' }}>{badge > 99 ? '99+' : badge}</Text>
+        <View style={{ position: 'absolute', top: 0, right: 0, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#e11d2e', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+          <Text style={{ color: '#fff', fontSize: 10.5, fontWeight: '800' }}>{badge > 99 ? '99+' : badge}</Text>
         </View>
       ) : null}
     </Pressable>
   );
   return (
-    <View style={{ flexDirection: 'row', gap: 8, marginRight: 12 }}>
+    <View style={{ flexDirection: 'row', gap: 0, marginRight: 8 }}>
       {user ? <Btn icon="notifications-outline" label="Notifications" href="/notifications" badge={unread} /> : null}
       <Btn icon="receipt-outline" label="My orders" href="/orders" />
-      <Btn icon="cart-outline" label="Cart" href="/cart" badge={cartCount} />
     </View>
   );
 }

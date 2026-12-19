@@ -1,13 +1,16 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppProvider, useApp } from '../context/AppContext';
 import { C } from '../lib/theme';
+import Snow from '../components/Snow';
+import { activeSeason } from '../lib/season';
 
 function Shell() {
-  const { ready } = useApp();
+  const { ready, settings, isAdmin } = useApp();
+  const path = usePathname();
   if (!ready) {
     return (
       <View style={{ flex: 1, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' }}>
@@ -26,7 +29,6 @@ function Shell() {
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="product/[id]" options={{ title: '' }} />
-        <Stack.Screen name="cart" options={{ title: 'Cart' }} />
         <Stack.Screen name="orders" options={{ title: 'My Orders' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="checkout" options={{ title: 'Checkout' }} />
@@ -37,6 +39,7 @@ function Shell() {
         <Stack.Screen name="register" options={{ title: 'Create account', presentation: 'modal' }} />
         <Stack.Screen name="admin" options={{ headerShown: false }} />
       </Stack>
+      {activeSeason(settings, isAdmin) && !String(path).startsWith('/admin') ? <Snow /> : null}
     </>
   );
 }

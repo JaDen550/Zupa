@@ -5,12 +5,14 @@ import { useRouter } from 'expo-router';
 import { Pressable } from 'react-native';
 import HeaderActions from '../../components/HeaderActions';
 import { C } from '../../lib/theme';
+import { useApp } from '../../context/AppContext';
 
 const icon = (name) => ({ color, size, focused }) =>
   <Ionicons name={focused ? name : `${name}-outline`} size={size} color={color} />;
 
 export default function TabsLayout() {
   const router = useRouter();
+  const { cartCount } = useApp();
   const back = () => (
     <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} style={{ marginLeft: 14 }}>
       <Ionicons name="chevron-back" size={24} color={C.ink} />
@@ -21,14 +23,17 @@ export default function TabsLayout() {
       backBehavior="history"
       screenOptions={{
         headerRight: () => <HeaderActions />,
-        tabBarActiveTintColor: C.brand, tabBarInactiveTintColor: C.muted,
+        tabBarActiveTintColor: C.brand, tabBarInactiveTintColor: '#8a8a8a',
+        tabBarStyle: { backgroundColor: '#fff', borderTopColor: C.line, height: 58, paddingBottom: 6, paddingTop: 4 },
+        tabBarBadgeStyle: { backgroundColor: '#e11d2e', color: '#fff', fontWeight: '800', fontSize: 10.5 },
         tabBarLabelStyle: { fontWeight: '700', fontSize: 11 },
         headerStyle: { backgroundColor: '#fff' }, headerShadowVisible: false,
         headerTitleStyle: { fontWeight: '800', color: C.ink }, sceneStyle: { backgroundColor: C.bg }
       }}>
       <Tabs.Screen name="index" options={{ title: 'Home', headerShown: false, tabBarIcon: icon('home') }} />
-      <Tabs.Screen name="shop" options={{ title: 'Shop', tabBarIcon: icon('storefront') }} />
-      <Tabs.Screen name="account" options={{ title: 'Account', tabBarIcon: icon('person') }} />
+      <Tabs.Screen name="shop" options={{ title: 'Categories', headerShown: false, tabBarIcon: icon('grid') }} />
+      <Tabs.Screen name="cart" options={{ title: 'Cart', headerRight: () => null, tabBarBadge: cartCount > 0 ? (cartCount > 99 ? '99+' : cartCount) : undefined, tabBarIcon: icon('cart') }} />
+      <Tabs.Screen name="account" options={{ title: 'Me', tabBarIcon: icon('person') }} />
     </Tabs>
   );
 }

@@ -2,36 +2,30 @@
 
 One React Native (Expo) codebase for both stores. It talks to the same Express API as the website, so products, orders, payments, coupons and settings stay in sync everywhere.
 
-**Customer app:** home, search/filter shop, product pages with reviews, cart, wishlist, checkout (card, mobile money, bank transfer, cash on delivery), order tracking with payment retry, accounts, NLe/$ switch.
+**Customer app:** home, search/filter shop, product pages with reviews, cart, wishlist, checkout (mobile money), order tracking with payment retry, accounts, NLe/$ switch.
 **Admin (sign in as an admin → Account → Admin portal):** dashboard, orders pipeline, payments (verify/reject, record manual payments), products CRUD, customers, coupons, store settings.
 
-## 1. Run it on your phone (5 minutes)
+## 1. Run it on your Android phone with Expo Go
 
-```bash
-# terminal 1 – the server
-cd zupa
-npm install
-node seed.js && node server.js        # http://localhost:3000  (port busy? PORT=3001 node server.js)
+The app talks to the **live store** (`https://zupa-dk45.onrender.com`), so you do not need to run the server on your laptop.
 
-# terminal 2 – the app
-cd zupa/mobile
+1. Install **Expo Go** from the Play Store on your phone.
+2. On your laptop, in PowerShell:
+
+```powershell
+cd C:\Users\josep\Downloads\zupa\zupa\mobile
 npm install
-npx expo install --fix                # aligns every package to your Expo SDK
+npx expo install expo-web-browser expo-linear-gradient react-native-svg
+npx expo install --fix
 npx expo start
 ```
 
-Scan the QR code with **Expo Go** (Android) or the Camera app (iPhone).
+3. Scan the QR code with Expo Go (laptop and phone on the same Wi-Fi). If it cannot connect, stop it and run `npx expo start --tunnel` instead.
+4. Press `r` in the terminal to reload after any change.
 
-### Pointing the app at the server
-| Where you run the app | Server address |
-|---|---|
-| Android emulator | `http://10.0.2.2:3000` (default) |
-| iOS simulator | `http://localhost:3000` (default) |
-| **Real phone** | `http://<your-computer-LAN-IP>:3000`, with phone and computer on the same Wi-Fi |
+Sign in with your real ZUPA account. Everything (products, orders, coupons, the Christmas season, online payment) comes from the same server as the website.
 
-Change it without rebuilding: **Account → Server address**, or start with `EXPO_PUBLIC_API_URL=http://192.168.0.10:3000 npx expo start`.
-
-Demo logins: `demo@zupa.sl / demo123` (customer), `admin@zupa.sl / admin123` (admin). Test card `4242 4242 4242 4242` succeeds; numbers ending in `0` are declined.
+**Online payment:** at checkout, "Pay online" opens the secure payment page in a browser tab. After you pay, close the tab to come back to the app; the order screen confirms the payment by itself (it also refreshes every 15 seconds).
 
 ## 2. Ship it to the stores
 

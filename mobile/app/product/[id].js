@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useApp } from '../../context/AppContext';
@@ -13,7 +14,8 @@ export default function ProductScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { fmt, fmt2, addToCart, wishlist, toggleWish, user, toast } = useApp();
+  const insets = useSafeAreaInsets();
+  const { fmt, fmt2, addToCart, wishlist, toggleWish, user, toast, settings } = useApp();
   const { data: p, error, loading, reload } = useLoad(() => api('/api/products/' + id, { auth: false }), [id]);
   const [qty, setQty] = useState(1);
   const [size, setSize] = useState('');
@@ -29,6 +31,12 @@ export default function ProductScreen() {
   const wished = wishlist.includes(p.id);
   const out = p.stock <= 0;
   const alreadyReviewed = user && p.reviews.some((r) => r.userId === user.id);
+
+  const addNow = (go) => {
+    if (Array.isArray(p.sizes) && p.sizes.length && !size) { toast('Please choose a size first.'); return; }
+    addToCart(p.id, qty, size); setQty(1);
+    if (go) router.push('/cart');
+  };
 
   const submitReview = async () => {
     setReviewErr('');
@@ -48,7 +56,7 @@ export default function ProductScreen() {
           <Ionicons name={wished ? 'heart' : 'heart-outline'} size={24} color={wished ? C.red : C.brandD} onPress={() => toggleWish(p.id)} />
         )
       }} />
-      <Page>
+      <Page contentStyle={{ paddingBottom: 110 }}>
         <Image source={{ uri: imageUrl(shown || p.image) }} style={{ width, height: Math.min(width, 460), backgroundColor: C.brandXL }} resizeMode="cover" />
         {Array.isArray(p.gallery) && p.gallery.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingTop: 10 }}>
@@ -79,11 +87,12 @@ export default function ProductScreen() {
           </View>
           {p.unit ? (
             <View style={{ marginTop: 10, padding: 12, borderRadius: R.m, backgroundColor: C.brandL }}>
-              <Text style={{ color: C.ink2, fontSize: 14 }}>📦 <Text style={{ fontWeight: '800' }}>Sold per {p.unit}</Text> · 1 {p.unit} = {p.unitQty || 1} pieces. You are buying the whole {p.unit}, not single pieces.</Text>
+              <Text style={{ color: C.ink2, fontSize: 14 }}><Text style={{ fontWeight: '800' }}>Sold per {p.unit}</Text> · 1 {p.unit} = {p.unitQty || 1} pieces. You are buying the whole {p.unit}, not single pieces.</Text>
             </View>
           ) : null}
+          <Text style={{ color: C.muted, fontSize: 12.5, marginTop: 4 }}>{settings.freeShippingOverUSD > 0 ? `Incl. all taxes · Free delivery on orders of ${fmt(settings.freeShippingOverUSD)} or more` : 'Incl. all taxes'}</Text>
           <Text style={{ marginTop: 6, fontWeight: '700', color: out ? C.red : p.stock <= 5 ? C.amber : C.ok }}>
-            {out ? 'Out of stock' : p.stock <= 5 ? `Only ${p.stock} ${p.unit || ''} left` : p.unit ? `In stock (${p.stock} ${p.unit}${p.stock === 1 || p.unit === 'dozen' ? '' : 's'})` : 'In stock'}
+            {out ? 'Out of stock' : p.stock <= 5 ? 'Only a few left' : 'In stock'}
           </Text>
           <Text style={{ color: C.ink2, lineHeight: 22, marginTop: 12, fontSize: 15 }}>{p.description}</Text>
 
@@ -102,12 +111,9 @@ export default function ProductScreen() {
             </View>
           ) : null}
           {!out ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 18 }}>
+              <Text style={{ color: C.muted }}>Quantity</Text>
               <Stepper value={qty} onChange={setQty} max={p.stock} />
-              <Button title="Add to cart" icon="cart-outline" onPress={() => {
-                if (Array.isArray(p.sizes) && p.sizes.length && !size) { toast('Please choose a size first.'); return; }
-                addToCart(p.id, qty, size); setQty(1);
-              }} style={{ flex: 1, marginLeft: 16 }} />
             </View>
           ) : null}
         </View>
@@ -162,6 +168,28 @@ export default function ProductScreen() {
           </Section>
         ) : null}
       </Page>
+      {/* sticky bottom bar, as on Shein */}
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: C.line, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 10) }}>
+        <Pressable onPress={() => toggleWish(p.id)} accessibilityLabel="Save to wishlist"
+          style={{ width: 48, height: 48, borderRadius: 10, borderWidth: 1.5, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name={wished ? 'heart' : 'heart-outline'} size={22} color={wished ? C.red : C.ink} />
+        </Pressable>
+        {out ? (
+          <View style={{ flex: 1, height: 48, borderRadius: 10, backgroundColor: C.line, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontWeight: '800', color: C.muted }}>Sold out</Text>
+          </View>
+        ) : (
+          <>
+            <Pressable onPress={() => addNow(false)} style={{ flex: 1, height: 48, borderRadius: 10, borderWidth: 1.5, borderColor: C.ink, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
+              <Ionicons name="bag-add-outline" size={19} color={C.ink} />
+              <Text style={{ fontWeight: '800', color: C.ink }}>Add to cart</Text>
+            </Pressable>
+            <Pressable onPress={() => addNow(true)} style={{ flex: 1, height: 48, borderRadius: 10, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ fontWeight: '800', color: '#fff' }}>Buy now</Text>
+            </Pressable>
+          </>
+        )}
+      </View>
     </>
   );
 }

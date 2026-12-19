@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useApp } from '../context/AppContext';
 import { api } from '../lib/api';
@@ -43,7 +44,7 @@ export default function Notifications() {
         {items.map((n) => (
           <Pressable key={n.id} onPress={() => open(n)}
             style={{ flexDirection: 'row', gap: 12, padding: 14, borderRadius: R.m, borderWidth: 1, borderColor: n.readAt ? C.line : C.brand, backgroundColor: n.readAt ? '#fff' : C.brandL }}>
-            <Text style={{ fontSize: 24 }}>{n.type === 'deal' ? '🏷️' : '📦'}</Text>
+            <Ionicons name={n.type === 'deal' ? 'pricetag-outline' : 'cube-outline'} size={24} color={C.brandD} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontWeight: '800', color: C.ink, fontSize: 15 }}>{n.title}</Text>
               <Text style={{ color: C.ink2, marginTop: 2, lineHeight: 19 }}>{n.body}</Text>

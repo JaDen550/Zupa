@@ -31,7 +31,7 @@ export default function Forgot() {
     setBusy(true);
     try {
       await api('/api/auth/reset', { method: 'POST', body: { email: email.trim(), code: code.trim(), password: pw }, auth: false });
-      toast('Password updated — please sign in ✅');
+      toast('Password updated. Please sign in.');
       router.replace('/login');
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };

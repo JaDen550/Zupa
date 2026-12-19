@@ -49,17 +49,17 @@ export default function Account() {
   };
   const changePassword = () => {
     const issue = passwordIssue(pw2); if (issue) return Alert.alert('Weak password', issue);
-    run(() => api('/api/auth/change-password', { method: 'POST', body: { current: pw1, next: pw2 } }), 'Password updated ✅');
+    run(() => api('/api/auth/change-password', { method: 'POST', body: { current: pw1, next: pw2 } }), 'Password updated');
   };
   const saveProfile = () => run(async () => {
     const r = await api('/api/auth/profile', { method: 'PUT', body: { name: pName, phone: pPhone, city: pCity, avatar: '', notifyDeals: pDeals } });
     setUser(r.user);
-  }, 'Profile updated ✅');
+  }, 'Profile updated');
   const deleteAccount = () => run(async () => {
     await api('/api/auth/account', { method: 'DELETE', body: { password: pw1 } });
     await logout();
   }, 'Your account has been deleted');
-  const signOutOthers = () => run(() => api('/api/auth/logout-all', { method: 'POST' }), 'Signed out of all other devices ✅');
+  const signOutOthers = () => run(() => api('/api/auth/logout-all', { method: 'POST' }), 'Signed out of all other devices');
   const signOut = () => Alert.alert('Sign out?', undefined, [
     { text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: logout }
   ]);
@@ -100,12 +100,13 @@ export default function Account() {
           </Card>
         ) : null}
 
-        <Card>
+        {__DEV__ ? <Card>
           <Pressable onPress={() => setShowServer((s) => !s)} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={{ fontWeight: '800', color: C.ink }}>Server address</Text>
             <Ionicons name={showServer ? 'chevron-up' : 'chevron-down'} size={18} color={C.muted} />
           </Pressable>
           <Text style={{ color: C.muted, fontSize: 12.5, marginTop: 2 }}>{serverUrl}</Text>
+          <Text style={{ color: C.muted, fontSize: 12.5, marginTop: 2 }}>{`Season: ${settings.season ? settings.season.theme : 'not received'} · live: ${settings.seasonLive ? 'yes' : 'no'}`}</Text>
           {showServer ? (
             <View style={{ marginTop: 12 }}>
               <Field value={url} onChangeText={setUrl} keyboardType="url" placeholder={DEFAULT_API_URL} />
@@ -115,7 +116,7 @@ export default function Account() {
               </View>
             </View>
           ) : null}
-        </Card>
+        </Card> : null}
 
         {user ? (
           <Card style={{ paddingVertical: 4 }}>

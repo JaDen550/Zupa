@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Animated, Text, View } from 'react-native';
 import { api, setBaseUrl, setToken, setUnauthorizedHandler } from '../lib/api';
 import { DEFAULT_API_URL } from '../lib/config';
+import { initDevice } from '../lib/device';
 import { getJSON, getToken, setJSON, setTokenStored } from '../lib/storage';
 import { money, moneyCompact, secondCurrency } from '../lib/format';
 import { C, R } from '../lib/theme';
@@ -10,7 +11,7 @@ const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
 const DEFAULT_SETTINGS = {
-  storeName: 'ZUPA', exchangeRate: 23.5, shippingFeeUSD: 7.5, freeShippingOverUSD: 75, categories: []
+  storeName: 'ZUPA', exchangeRate: 23.5, shippingFeeUSD: 0, freeShippingOverUSD: 0, categories: []
 };
 
 export function AppProvider({ children }) {
@@ -35,7 +36,10 @@ export function AppProvider({ children }) {
   }, [toastAnim]);
 
   const refreshSettings = useCallback(async () => {
-    try { setSettings(await api('/api/settings', { auth: false })); } catch { /* offline: keep last */ }
+    // the server can be asleep for a moment: try a few times before keeping the last saved settings
+    for (let i = 0; i < 3; i++) {
+      try { setSettings(await api('/api/settings', { auth: false })); return; } catch { await new Promise((r) => setTimeout(r, 1200 * (i + 1))); }
+    }
   }, []);
 
   const signOutLocal = useCallback(async () => {
@@ -46,11 +50,14 @@ export function AppProvider({ children }) {
   // ---- boot: restore everything from storage ----
   useEffect(() => {
     (async () => {
+      await initDevice();
       const [url, cur, cartS, wish, tok, cachedSettings] = await Promise.all([
         getJSON('lm_server', DEFAULT_API_URL), getJSON('lm_currency', 'USD'),
         getJSON('lm_cart', []), getJSON('lm_wishlist', []), getToken(), getJSON('lm_settings', null)
       ]);
-      setBaseUrl(url); setServerUrlState(url);
+      // an old test address (plain http, e.g. a laptop on the Wi-Fi) must never override the live store
+      const useUrl = /^https:\/\//i.test(url || '') ? url : DEFAULT_API_URL;
+      setBaseUrl(useUrl); setServerUrlState(useUrl);
       setCurrencyState('SLE'); setCartState(cartS); setWishlistState(wish);
       if (cachedSettings) setSettings(cachedSettings);
       setUnauthorizedHandler(signOutLocal);
@@ -116,7 +123,7 @@ export function AppProvider({ children }) {
     const on = wishlist.includes(id);
     const next = on ? wishlist.filter((x) => x !== id) : [...wishlist, id];
     setWishlistState(next); setJSON('lm_wishlist', next);
-    toast(on ? 'Removed from wishlist' : 'Saved to wishlist ♥');
+    toast(on ? 'Removed from wishlist' : 'Saved to wishlist');
   };
 
   // ---- money, bound to current currency/rate ----

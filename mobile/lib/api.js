@@ -1,4 +1,5 @@
 import { DEFAULT_API_URL } from './config';
+import { deviceId } from './device';
 
 // Mutable module state, kept in sync by AppContext
 let baseUrl = DEFAULT_API_URL;
@@ -21,6 +22,7 @@ export async function api(path, { method = 'GET', body, auth = true } = {}) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (auth && token) headers.Authorization = 'Bearer ' + token;
+  if (deviceId()) headers['X-Device-Id'] = deviceId();
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 15000);

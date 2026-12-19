@@ -6,14 +6,14 @@ export const C = {
   // success states keep a true green so "paid / delivered / in stock" never reads as a brand colour
   ok: '#15803d', okD: '#166534', okL: '#e7f6ec',
   ink: '#1f2124', ink2: '#44484f', muted: '#6f737a',
-  bg: '#faf8f5', card: '#ffffff', line: '#ece7e1',
+  bg: '#f6f6f6', card: '#ffffff', line: '#ebebeb',
   red: '#d64545', redL: '#fdecec', blue: '#2563eb', blueL: '#eaf1ff',
   amber: '#b7791f', amberL: '#fff4d9', purple: '#7c3aed', purpleL: '#f3ecff'
 };
-export const R = { s: 9, m: 14, l: 20 };
+export const R = { s: 6, m: 10, l: 16 };
 export const shadow = {
-  shadowColor: '#1f2124', shadowOpacity: 0.08, shadowRadius: 12,
-  shadowOffset: { width: 0, height: 4 }, elevation: 2
+  shadowColor: '#1f2124', shadowOpacity: 0.05, shadowRadius: 8,
+  shadowOffset: { width: 0, height: 2 }, elevation: 1
 };
 
 export const STATUS = {
@@ -33,6 +33,7 @@ export const STATUS = {
 export const ORDER_FLOW = ['awaiting_payment', 'paid', 'processing', 'shipped', 'delivered'];
 export const NEXT_STATUS = { paid: 'processing', processing: 'shipped', shipped: 'delivered' };
 export const METHOD = {
+  monime: { label: 'Card / mobile money', icon: 'card-outline' },
   card: { label: 'Card payment', icon: 'card-outline' },
   momo: { label: 'Mobile Money', icon: 'phone-portrait-outline' },
   bank: { label: 'Bank transfer', icon: 'business-outline' },

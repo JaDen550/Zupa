@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Redirect, useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useApp } from '../context/AppContext';
 import { api } from '../lib/api';
 import { useLoad } from '../lib/hooks';
@@ -31,10 +32,11 @@ export default function Checkout() {
 
   const pd = settings.paymentDetails || { bank: {}, momo: [] };
   const momoOpts = (pd.momo || []).filter((m) => m.number);
-  // Mobile money only for now (cash on delivery and bank transfer were retired); the server says which methods are open.
-  const open = settings.paymentMethods || ['momo'];
+  // Online payment (the secure payment page) and manual mobile money. The server says which methods are open.
+  const open = settings.paymentMethods || [];
   const METHODS = [
-    ...(open.includes('momo') && momoOpts.length ? [{ id: 'momo', sub: momoOpts.map((m) => m.provider).join(', ') }] : [])
+    ...(open.includes('monime') ? [{ id: 'monime', title: settings.cardsEnabled ? 'Card or mobile money' : 'Pay online with mobile money', sub: (settings.cardsEnabled ? 'Visa, Mastercard, ' : '') + 'Orange Money, Afrimoney' }] : []),
+    ...(open.includes('momo') && momoOpts.length ? [{ id: 'momo', title: 'Send mobile money yourself', sub: momoOpts.map((m) => m.provider).join(', ') }] : [])
   ];
   const method = METHODS.some((m) => m.id === chosen) ? chosen : (METHODS[0] ? METHODS[0].id : '');
 
@@ -57,7 +59,7 @@ export default function Checkout() {
 
   const applyCoupon = async () => {
     setCouponErr('');
-    try { setCoupon(await api('/api/coupons/validate?code=' + encodeURIComponent(couponInput.trim()), { auth: false })); toast('Coupon applied'); }
+    try { setCoupon(await api('/api/coupons/validate?code=' + encodeURIComponent(couponInput.trim()))); toast('Coupon applied'); }
     catch (e) { setCoupon(null); setCouponErr(e.message); }
   };
 
@@ -80,7 +82,13 @@ export default function Checkout() {
       });
       setPlaced(true);
       clearCart();
-      if (res.payment && ['momo', 'bank'].includes(method)) setPending(res);
+      if (method === 'monime') {
+        // open the secure payment page; the order screen confirms the payment when the customer comes back
+        let url = '';
+        try { url = (await api('/api/orders/' + encodeURIComponent(res.order.id) + '/monime/start', { method: 'POST', body: {} })).url; } catch (e2) { toast(e2.message); }
+        goToOrder(res.order.id);
+        if (url) { try { await WebBrowser.openBrowserAsync(url); } catch { /* the order screen has a Pay now button */ } }
+      } else if (res.payment && method === 'momo') setPending(res);
       else goToOrder(res.order.id);
     } catch (e) { setErr(e.message); } finally { setPlacing(false); }
   };
@@ -94,7 +102,7 @@ export default function Checkout() {
           <Field label="Phone" value={addr.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
           {freeShip ? (
             <View style={{ backgroundColor: C.okL, borderRadius: R.m, padding: 10, marginBottom: 12 }}>
-              <Text style={{ color: C.okD, fontWeight: '700' }}>🎉 Free delivery on this order — no area needed</Text>
+              <Text style={{ color: C.okD, fontWeight: '700' }}>Free delivery on this order. No area needed.</Text>
             </View>
           ) : zones.length > 1 ? (
             <View style={{ marginBottom: 12 }}>
@@ -120,7 +128,7 @@ export default function Checkout() {
 
         <Card>
           <Text style={{ fontWeight: '800', fontSize: 16, marginBottom: 10 }}>Payment method</Text>
-          {METHODS.length ? null : <Text style={{ color: C.danger || '#c92a2a', fontWeight: '700' }}>Online payments are being set up. Please check back soon.</Text>}
+          {METHODS.length ? null : <Text style={{ color: C.red, fontWeight: '700' }}>Online payments are being set up. Please check back soon.</Text>}
           {METHODS.map((m) => {
             const on = method === m.id;
             return (
@@ -130,7 +138,7 @@ export default function Checkout() {
               }}>
                 <Ionicons name={METHOD[m.id].icon} size={24} color={on ? C.brand : C.muted} />
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontWeight: '800', color: C.ink }}>{METHOD[m.id].label}</Text>
+                  <Text style={{ fontWeight: '800', color: C.ink }}>{m.title}</Text>
                   <Text style={{ color: C.muted, fontSize: 12.5 }}>{m.sub}</Text>
                 </View>
                 <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? C.brand : C.line} />
@@ -145,7 +153,7 @@ export default function Checkout() {
             <Field value={couponInput} onChangeText={setCouponInput} placeholder="e.g. FREETOWN10" autoCapitalize="characters" style={{ flex: 1, marginBottom: 0 }} error={couponErr} />
             <Button title="Apply" variant="soft" onPress={applyCoupon} disabled={!couponInput.trim()} style={{ paddingVertical: 12 }} />
           </View>
-          {coupon ? <Text style={{ color: C.ok, fontWeight: '700', marginTop: 8 }}>✓ {coupon.code} — {coupon.percent}% off</Text> : null}
+          {coupon ? <Text style={{ color: C.ok, fontWeight: '700', marginTop: 8 }}>{coupon.code} applied: {coupon.percent}% off</Text> : null}
         </Card>
 
         <Card>

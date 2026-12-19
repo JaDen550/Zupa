@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Alert, Image, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Image, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useApp } from '../../context/AppContext';
 import { api, imageUrl } from '../../lib/api';
 import { useLoad } from '../../lib/hooks';
@@ -23,7 +24,10 @@ function TrackingCard({ events, status, eta }) {
   const latest = list[0];
   return (
     <Card>
-      <Text style={{ fontWeight: '800', fontSize: 16, color: C.ink }}>📦 Delivery tracking</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Ionicons name="cube-outline" size={20} color={C.brandD} />
+        <Text style={{ fontWeight: '800', fontSize: 16, color: C.ink }}>Delivery tracking</Text>
+      </View>
       {eta && !['delivered', 'cancelled'].includes(status) ? (
         <View style={{ marginTop: 10, backgroundColor: '#fff4cc', borderRadius: R.m, padding: 12, borderWidth: 1, borderColor: '#f4d675' }}>
           <Text style={{ color: '#8a6500', fontSize: 12, fontWeight: '800' }}>ESTIMATED ARRIVAL</Text>
@@ -63,6 +67,28 @@ export default function OrderScreen() {
   const { data: o, error, loading, refreshing, refresh, reload } = useLoad(() => api('/api/orders/' + id), [id]);
   const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [payBusy, setPayBusy] = useState(false);
+
+  // Confirm an online payment straight away (instead of waiting for the webhook), then refresh the page.
+  const recheck = useCallback(async () => {
+    try { if (o && o.paymentMethod === 'monime' && o.status === 'awaiting_payment') await api('/api/orders/' + id + '/monime/check', { method: 'POST', body: {} }); } catch { /* try again later */ }
+    reload();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [o && o.status, o && o.paymentMethod, id]);
+  const live = useRef(null); live.current = { recheck, reload, status: o && o.status };
+  useEffect(() => {
+    // coming back from the payment page, or any 15 seconds: refresh while the order is still moving
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') live.current.recheck(); });
+    const t = setInterval(() => { const st = live.current.status; if (st && !['delivered', 'cancelled'].includes(st) && AppState.currentState === 'active') live.current.recheck(); }, 15000);
+    return () => { sub.remove(); clearInterval(t); };
+  }, []);
+  const payOnline = async () => {
+    setPayBusy(true);
+    try {
+      const r = await api('/api/orders/' + id + '/monime/start', { method: 'POST', body: {} });
+      await WebBrowser.openBrowserAsync(r.url);
+    } catch (e) { toast(e.message); } finally { setPayBusy(false); }
+  };
 
   if (loading) return <Loading />;
   if (error || !o) return <ErrorBox message={error || 'Order not found.'} onRetry={reload} />;
@@ -87,16 +113,19 @@ export default function OrderScreen() {
             {o.status === 'delivered' ? (
               o.receivedAt ? (
                 <View style={{ marginTop: 12, padding: 12, borderRadius: R.m, backgroundColor: '#ecfdf5', borderWidth: 1, borderColor: '#34d399' }}>
-                  <Text style={{ fontWeight: '800', color: C.ink }}>✅ Received</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="checkmark-circle" size={18} color={C.ok} />
+                    <Text style={{ fontWeight: '800', color: C.ink }}>Received</Text>
+                  </View>
                   <Text style={{ color: C.ink2, marginTop: 2 }}>You confirmed on {fmtDate(o.receivedAt)}. Enjoy!</Text>
                 </View>
               ) : (
                 <View style={{ marginTop: 12, padding: 12, borderRadius: R.m, backgroundColor: C.brandL, borderWidth: 1, borderColor: C.brand }}>
-                  <Text style={{ fontWeight: '800', color: C.ink }}>📦 Did your order arrive?</Text>
+                  <Text style={{ fontWeight: '800', color: C.ink }}>Did your order arrive?</Text>
                   <Text style={{ color: C.ink2, marginTop: 2, marginBottom: 10 }}>Tap Received so we know it reached you safely.</Text>
-                  <Button title="✓ I received my order" loading={busy} onPress={async () => {
+                  <Button title="I received my order" icon="checkmark" loading={busy} onPress={async () => {
                     setBusy(true);
-                    try { await api('/api/orders/' + o.id + '/received', { method: 'POST', body: {} }); toast('Thanks! Marked as received ✅'); reload(); }
+                    try { await api('/api/orders/' + o.id + '/received', { method: 'POST', body: {} }); toast('Thanks! Marked as received'); reload(); }
                     catch (e) { toast(e.message); } finally { setBusy(false); }
                   }} />
                 </View>
@@ -126,10 +155,19 @@ export default function OrderScreen() {
 
           <TrackingCard events={o.tracking || []} status={o.status} eta={o.eta} />
 
+          {!cancelled && o.status === 'awaiting_payment' && o.paymentMethod === 'monime' ? (
+            <Card style={{ backgroundColor: C.amberL, borderColor: 'transparent' }}>
+              <Text style={{ fontWeight: '800', fontSize: 16, color: C.ink }}>Payment needed</Text>
+              <Text style={{ color: C.ink2, marginVertical: 6 }}>You will go to our secure payment page, where you get a short code to dial on your phone. Your order is confirmed automatically once you pay.</Text>
+              <Button title={`Pay ${fmt(o.totalUSD, o.exchangeRate)} now`} icon="lock-closed-outline" loading={payBusy} onPress={payOnline} />
+              <Text style={{ color: C.muted, fontSize: 12.5, marginTop: 8 }}>Already paid? Come back to this screen and it updates by itself.</Text>
+            </Card>
+          ) : null}
+
           {active && !cancelled && o.status === 'awaiting_payment' && ['bank', 'momo'].includes(active.method) ? (
             <Card style={{ backgroundColor: active.status === 'failed' ? C.redL : C.amberL, borderColor: 'transparent' }}>
               <Text style={{ fontWeight: '800', fontSize: 16, color: C.ink }}>
-                {active.status === 'submitted' ? '⏳ Payment submitted'
+                {active.status === 'submitted' ? 'Payment submitted'
                   : active.status === 'failed' ? 'Payment could not be verified' : 'Payment needed'}
               </Text>
               <Text style={{ color: C.ink2, marginVertical: 6 }}>

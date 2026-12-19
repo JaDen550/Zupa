@@ -42,11 +42,11 @@ export default function Cart() {
       <View style={{ padding: 16, gap: 10 }}>
         {missing > 0 ? (
           <View style={{ backgroundColor: C.goldL, borderRadius: R.m, padding: 12 }}>
-            <Text style={{ color: C.amber, fontWeight: '700' }}>🚚 Add {fmt(missing)} more for free delivery!</Text>
+            <Text style={{ color: C.amber, fontWeight: '700' }}>Add {fmt(missing)} more for free delivery</Text>
           </View>
         ) : unlocked ? (
           <View style={{ backgroundColor: C.okL, borderRadius: R.m, padding: 12 }}>
-            <Text style={{ color: C.okD, fontWeight: '700' }}>🎉 You've unlocked free delivery</Text>
+            <Text style={{ color: C.okD, fontWeight: '700' }}>You've unlocked free delivery</Text>
           </View>
         ) : null}
 
@@ -59,7 +59,7 @@ export default function Cart() {
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={2} style={{ fontWeight: '700', color: C.ink }}>{p.name}</Text>
-                  {p.unit ? <Text style={{ color: C.brandD, fontSize: 12.5, fontWeight: '600' }}>📦 {unitNote(p)}</Text> : null}
+                  {p.unit ? <Text style={{ color: C.brandD, fontSize: 12.5, fontWeight: '600' }}>{unitNote(p)}</Text> : null}
                   {size ? <Text style={{ color: C.muted, fontSize: 12.5 }}>Size: {size}</Text> : null}
                 </View>
                 <Ionicons name="trash-outline" size={22} color={C.red} onPress={() => removeFromCart(p.id, size)} style={{ marginLeft: 8 }} />

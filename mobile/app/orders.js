@@ -47,9 +47,9 @@ export default function Orders() {
             </View>
             {o.status === 'delivered' ? (
               o.receivedAt
-                ? <Text style={{ color: C.ok, fontWeight: '800', marginTop: 10 }}>Received ✓</Text>
-                : <Button title="✓ Received" small style={{ marginTop: 10 }} onPress={async () => {
-                    try { await api('/api/orders/' + o.id + '/received', { method: 'POST', body: {} }); toast('Thanks! Marked as received ✅'); reload(); }
+                ? <Text style={{ color: C.ok, fontWeight: '800', marginTop: 10 }}>Received</Text>
+                : <Button title="Received" icon="checkmark" small style={{ marginTop: 10 }} onPress={async () => {
+                    try { await api('/api/orders/' + o.id + '/received', { method: 'POST', body: {} }); toast('Thanks! Marked as received'); reload(); }
                     catch (e) { toast(e.message); }
                   }} />
             ) : null}

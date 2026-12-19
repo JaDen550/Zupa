@@ -56,7 +56,7 @@ export default function Dashboard() {
 
         {s.lowStock.length ? (
           <Card style={{ backgroundColor: C.amberL, borderColor: 'transparent' }}>
-            <Text style={{ fontWeight: '800', color: C.amber, marginBottom: 6 }}>⚠️ Low stock</Text>
+            <Text style={{ fontWeight: '800', color: C.amber, marginBottom: 6 }}>Low stock</Text>
             {s.lowStock.map((p) => (
               <Text key={p.id} style={{ color: C.ink2, paddingVertical: 2 }}>{p.name} — <Text style={{ fontWeight: '800', color: p.stock ? C.amber : C.red }}>{p.stock ? `${p.stock} left` : 'sold out'}</Text></Text>
             ))}
