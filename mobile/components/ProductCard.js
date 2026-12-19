@@ -7,7 +7,7 @@ import { imageUrl } from '../lib/api';
 import { C } from '../lib/theme';
 import { dealPct, unitNote } from '../lib/format';
 
-/** Shein-style card: edge-to-edge photo, price in the brand colour, a red discount tag and a small add-to-bag button. */
+/** Shein-style card: a tall edge-to-edge photo, a small bag button on the photo, a red tag, and one clean price line under it. */
 export default function ProductCard({ p, width, compact }) {
   const router = useRouter();
   const { fmt, wishlist, toggleWish, addToCart } = useApp();
@@ -15,49 +15,46 @@ export default function ProductCard({ p, width, compact }) {
   const out = p.stock <= 0;
   const deal = p.wasPriceUSD > p.priceUSD;
   const few = !out && p.stock <= 5;
+  const needsSize = Array.isArray(p.sizes) && p.sizes.length > 0;
   return (
     <Pressable onPress={() => router.push('/product/' + p.id)} style={{ width, backgroundColor: '#fff' }}>
-      <View style={{ backgroundColor: '#f3f3f3', borderRadius: 4, overflow: 'hidden' }}>
-        <Image source={{ uri: imageUrl(p.image) }} style={{ width: '100%', aspectRatio: 0.82, opacity: out ? 0.55 : 1 }} resizeMode="cover" />
+      <View style={{ backgroundColor: '#f3f3f3', overflow: 'hidden' }}>
+        <Image source={{ uri: imageUrl(p.image) }} style={{ width: '100%', aspectRatio: 0.78, opacity: out ? 0.5 : 1 }} resizeMode="cover" />
         {deal ? (
-          <View style={{ position: 'absolute', left: 0, top: 8, backgroundColor: '#e11d2e', paddingHorizontal: 7, paddingVertical: 2, borderTopRightRadius: 4, borderBottomRightRadius: 4 }}>
-            <Text style={{ color: '#fff', fontSize: 11.5, fontWeight: '800' }}>-{dealPct(p)}%</Text>
-          </View>
-        ) : null}
-        {out ? (
-          <View style={{ position: 'absolute', left: 8, bottom: 8, backgroundColor: C.ink, borderRadius: 3, paddingHorizontal: 7, paddingVertical: 2 }}>
-            <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Sold out</Text>
-          </View>
-        ) : few ? (
-          <View style={{ position: 'absolute', left: 0, bottom: 0, right: 0, backgroundColor: 'rgba(225,29,46,0.9)', paddingVertical: 2 }}>
-            <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700', textAlign: 'center' }}>Only a few left</Text>
+          <View style={{ position: 'absolute', left: 0, top: 6, backgroundColor: '#e11d2e', paddingHorizontal: 6, paddingVertical: 1.5, borderTopRightRadius: 3, borderBottomRightRadius: 3 }}>
+            <Text style={{ color: '#fff', fontSize: 10.5, fontWeight: '800' }}>-{dealPct(p)}%</Text>
           </View>
         ) : null}
         <Pressable hitSlop={8} onPress={() => toggleWish(p.id)} accessibilityLabel="Save to wishlist"
-          style={{ position: 'absolute', top: 6, right: 6, width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.85)', alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name={wished ? 'heart' : 'heart-outline'} size={16} color={wished ? C.red : C.ink2} />
+          style={{ position: 'absolute', top: 5, right: 5, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.85)', alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name={wished ? 'heart' : 'heart-outline'} size={14} color={wished ? C.red : C.ink2} />
         </Pressable>
-      </View>
-      <View style={{ paddingTop: 7, paddingHorizontal: 2 }}>
-        <Text numberOfLines={1} style={{ color: C.ink2, fontSize: 13 }}>{p.name}</Text>
-        {!compact && p.unit ? <Text style={{ color: C.muted, fontSize: 11.5, marginTop: 1 }}>{unitNote(p)}</Text> : null}
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
-          <View style={{ flexShrink: 1 }}>
-            <Text style={{ color: C.brandD, fontWeight: '900', fontSize: 16 }}>{fmt(p.priceUSD)}</Text>
-            {deal ? <Text style={{ color: C.muted, fontSize: 11.5, textDecorationLine: 'line-through' }}>{fmt(p.wasPriceUSD)}</Text> : null}
+        {out ? (
+          <View style={{ position: 'absolute', left: 6, bottom: 6, backgroundColor: C.ink, borderRadius: 3, paddingHorizontal: 6, paddingVertical: 1.5 }}>
+            <Text style={{ color: '#fff', fontSize: 10, fontWeight: '700' }}>Sold out</Text>
           </View>
-          <Pressable disabled={out} hitSlop={6}
-            onPress={() => (Array.isArray(p.sizes) && p.sizes.length ? router.push('/product/' + p.id) : addToCart(p.id, 1))}
-            accessibilityLabel="Add to cart"
-            style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: out ? C.line : C.ink, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="bag-add-outline" size={18} color={out ? C.line : C.ink} />
+        ) : (
+          <Pressable hitSlop={6} onPress={() => (needsSize ? router.push('/product/' + p.id) : addToCart(p.id, 1))} accessibilityLabel="Add to cart"
+            style={{ position: 'absolute', right: 6, bottom: 6, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.95)', borderWidth: 1, borderColor: '#d9d9d9', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="bag-add-outline" size={16} color={C.ink} />
           </Pressable>
-        </View>
-        {!compact && p.reviewCount ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 3 }}>
-            <Ionicons name="star" size={12} color={C.gold} />
-            <Text style={{ color: C.muted, fontSize: 11.5 }}>{p.rating} ({p.reviewCount})</Text>
+        )}
+        {few ? (
+          <View style={{ position: 'absolute', left: 0, bottom: 0, paddingHorizontal: 6, paddingVertical: 1.5, backgroundColor: 'rgba(225,29,46,0.92)', borderTopRightRadius: 3 }}>
+            <Text style={{ color: '#fff', fontSize: 9.5, fontWeight: '700' }}>Only a few left</Text>
           </View>
+        ) : null}
+      </View>
+      <View style={{ paddingTop: 5, paddingHorizontal: 1 }}>
+        <Text numberOfLines={1} style={{ color: C.ink2, fontSize: 11.5 }}>{p.name}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5, marginTop: 2 }}>
+          <Text numberOfLines={1} style={{ color: deal ? '#e11d2e' : C.brandD, fontWeight: '800', fontSize: 14 }}>{fmt(p.priceUSD)}</Text>
+          {deal ? <Text numberOfLines={1} style={{ color: C.muted, fontSize: 10.5, textDecorationLine: 'line-through', flexShrink: 1 }}>{fmt(p.wasPriceUSD)}</Text> : null}
+        </View>
+        {!compact && (p.unit || p.reviewCount) ? (
+          <Text numberOfLines={1} style={{ color: C.muted, fontSize: 10.5, marginTop: 1 }}>
+            {p.reviewCount ? `★ ${p.rating} (${p.reviewCount})` : ''}{p.reviewCount && p.unit ? '  ·  ' : ''}{p.unit ? unitNote(p) : ''}
+          </Text>
         ) : null}
       </View>
     </Pressable>

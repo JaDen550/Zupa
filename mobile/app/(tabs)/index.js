@@ -51,7 +51,7 @@ export default function Home() {
           </Pressable>
           <Pressable onPress={() => router.push('/shop')} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', height: 40, borderRadius: 20, borderWidth: 1.5, borderColor: C.brand, backgroundColor: '#fff', paddingLeft: 12 }}>
             <Ionicons name="search" size={17} color={C.muted} />
-            <Text numberOfLines={1} style={{ flex: 1, color: C.muted, fontSize: 14.5, marginLeft: 8 }}>Search products</Text>
+            <Text numberOfLines={1} style={{ flex: 1, color: C.muted, fontSize: 13, marginLeft: 8 }}>Search products</Text>
             <View style={{ width: 52, height: 40 - 6, marginRight: 1.5, borderRadius: 17, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name="search" size={18} color="#fff" />
             </View>
@@ -99,11 +99,11 @@ export default function Home() {
       {/* category circles */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 16 }}>
         {settings.categories.map((c) => (
-          <Pressable key={c} onPress={() => router.push({ pathname: '/shop', params: { category: c } })} style={{ alignItems: 'center', width: 78 }}>
-            <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: '#f6f6f6', alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name={CAT_ICON[c] || 'pricetag-outline'} size={25} color={C.ink} />
+          <Pressable key={c} onPress={() => router.push({ pathname: '/shop', params: { category: c } })} style={{ alignItems: 'center', width: 70 }}>
+            <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#f6f6f6', alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name={CAT_ICON[c] || 'pricetag-outline'} size={22} color={C.ink} />
             </View>
-            <Text numberOfLines={2} style={{ textAlign: 'center', fontSize: 11.5, color: C.ink2, marginTop: 5, paddingHorizontal: 2 }}>{c}</Text>
+            <Text numberOfLines={2} style={{ textAlign: 'center', fontSize: 10.5, color: C.ink2, marginTop: 5, paddingHorizontal: 2 }}>{c}</Text>
           </Pressable>
         ))}
       </ScrollView>

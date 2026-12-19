@@ -185,7 +185,7 @@ export default function OrderScreen() {
             <Text style={{ fontWeight: '800', fontSize: 16, marginBottom: 10 }}>Items</Text>
             {o.items.map((i, idx) => (
               <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }}>
-                <Image source={{ uri: imageUrl(i.image) }} style={{ width: 50, height: 50, borderRadius: R.s, backgroundColor: C.brandXL }} />
+                <Image source={{ uri: imageUrl(i.image) }} style={{ width: 50, height: 66, borderRadius: 4, backgroundColor: '#f3f3f3' }} />
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={2} style={{ fontWeight: '700', color: C.ink }}>{i.name}</Text>
                   <Text style={{ color: C.muted, fontSize: 12.5 }}>{i.size ? 'Size ' + i.size + ' · ' : ''}{i.unit ? unitNote(i) + ' · ' : ''}{i.qty} × {fmt(i.priceUSD, o.exchangeRate)}</Text>

@@ -15,6 +15,7 @@ export default function ProductScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const [pic, setPic] = useState(0);
   const { fmt, fmt2, addToCart, wishlist, toggleWish, user, toast, settings } = useApp();
   const { data: p, error, loading, reload } = useLoad(() => api('/api/products/' + id, { auth: false }), [id]);
   const [qty, setQty] = useState(1);
@@ -57,44 +58,51 @@ export default function ProductScreen() {
         )
       }} />
       <Page contentStyle={{ paddingBottom: 110 }}>
-        <Image source={{ uri: imageUrl(shown || p.image) }} style={{ width, height: Math.min(width, 460), backgroundColor: C.brandXL }} resizeMode="cover" />
-        {Array.isArray(p.gallery) && p.gallery.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingTop: 10 }}>
-            {[p.image, ...p.gallery].map((src) => (
-              <Pressable key={src} onPress={() => setShown(src)} accessibilityLabel="View photo"
-                style={{ width: 64, height: 64, borderRadius: R.s, overflow: 'hidden', borderWidth: 2, borderColor: (shown || p.image) === src ? C.brand : C.line }}>
-                <Image source={{ uri: imageUrl(src) }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : null}
-        <View style={{ padding: 16 }}>
-          <Text style={{ color: C.muted, fontWeight: '600' }}>{p.category}</Text>
-          <Text style={{ fontSize: 24, fontWeight: '900', color: C.ink, marginTop: 2 }}>{p.name}</Text>
-          <Text style={{ color: C.gold, fontSize: 15, marginTop: 4 }}>
+        {/* full-width photos you swipe through, with a 1/4 counter (as on Shein) */}
+        {(() => {
+          const pics = [p.image, ...(Array.isArray(p.gallery) ? p.gallery : [])].filter(Boolean);
+          const h = Math.min(Math.round(width * 1.18), 560);
+          return (
+            <View>
+              <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}
+                onMomentumScrollEnd={(e) => setPic(Math.round(e.nativeEvent.contentOffset.x / width))}>
+                {pics.map((src) => <Image key={src} source={{ uri: imageUrl(src) }} style={{ width, height: h, backgroundColor: '#f3f3f3' }} resizeMode="cover" />)}
+              </ScrollView>
+              {pics.length > 1 ? (
+                <View style={{ position: 'absolute', right: 12, bottom: 12, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 12, paddingHorizontal: 9, paddingVertical: 3 }}>
+                  <Text style={{ color: '#fff', fontSize: 11.5, fontWeight: '700' }}>{Math.min(pic + 1, pics.length)}/{pics.length}</Text>
+                </View>
+              ) : null}
+            </View>
+          );
+        })()}
+        <View style={{ padding: 14 }}>
+          <Text style={{ color: C.muted, fontWeight: '600', fontSize: 12 }}>{p.category}</Text>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink, marginTop: 2, lineHeight: 22 }}>{p.name}</Text>
+          <Text style={{ color: C.gold, fontSize: 13, marginTop: 4 }}>
             {stars(p.rating)} <Text style={{ color: C.ink2 }}>{p.reviewCount ? `${p.rating} (${p.reviewCount})` : 'No reviews yet'}</Text>
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 10 }}>
-            <Text style={{ fontSize: 28, fontWeight: '900', color: C.brandD }}>{fmt(p.priceUSD)}</Text>
+            <Text style={{ fontSize: 22, fontWeight: '900', color: p.wasPriceUSD > p.priceUSD ? '#e11d2e' : C.brandD }}>{fmt(p.priceUSD)}</Text>
             {p.wasPriceUSD > p.priceUSD ? (
-              <Text style={{ fontSize: 14, color: C.muted, marginTop: 2 }}>
+              <Text style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>
                 <Text style={{ textDecorationLine: 'line-through' }}>{fmt(p.wasPriceUSD)}</Text>{'  '}
                 <Text style={{ color: '#fff', backgroundColor: '#dc2626', fontWeight: '800', overflow: 'hidden' }}> -{dealPct(p)}% </Text>
               </Text>
             ) : null}
-            {p.unit ? <Text style={{ color: C.muted, fontSize: 15, fontWeight: '600' }}>per {p.unit}</Text> : null}
-            <Text style={{ color: C.muted, fontSize: 15 }}>{fmt2(p.priceUSD)}</Text>
+            {p.unit ? <Text style={{ color: C.muted, fontSize: 12.5, fontWeight: '600' }}>per {p.unit}</Text> : null}
+            <Text style={{ color: C.muted, fontSize: 12.5 }}>{fmt2(p.priceUSD)}</Text>
           </View>
           {p.unit ? (
             <View style={{ marginTop: 10, padding: 12, borderRadius: R.m, backgroundColor: C.brandL }}>
-              <Text style={{ color: C.ink2, fontSize: 14 }}><Text style={{ fontWeight: '800' }}>Sold per {p.unit}</Text> · 1 {p.unit} = {p.unitQty || 1} pieces. You are buying the whole {p.unit}, not single pieces.</Text>
+              <Text style={{ color: C.ink2, fontSize: 12.5 }}><Text style={{ fontWeight: '800' }}>Sold per {p.unit}</Text> · 1 {p.unit} = {p.unitQty || 1} pieces. You are buying the whole {p.unit}, not single pieces.</Text>
             </View>
           ) : null}
           <Text style={{ color: C.muted, fontSize: 12.5, marginTop: 4 }}>{settings.freeShippingOverUSD > 0 ? `Incl. all taxes · Free delivery on orders of ${fmt(settings.freeShippingOverUSD)} or more` : 'Incl. all taxes'}</Text>
           <Text style={{ marginTop: 6, fontWeight: '700', color: out ? C.red : p.stock <= 5 ? C.amber : C.ok }}>
             {out ? 'Out of stock' : p.stock <= 5 ? 'Only a few left' : 'In stock'}
           </Text>
-          <Text style={{ color: C.ink2, lineHeight: 22, marginTop: 12, fontSize: 15 }}>{p.description}</Text>
+          <Text style={{ color: C.ink2, lineHeight: 20, marginTop: 12, fontSize: 13.5 }}>{p.description}</Text>
 
           {!out && Array.isArray(p.sizes) && p.sizes.length ? (
             <View style={{ marginTop: 16 }}>

@@ -38,7 +38,7 @@ export default function Orders() {
             <Text style={{ color: C.muted, marginTop: 2, fontSize: 12.5 }}>{fmtDay(o.createdAt)} · {o.items.length} item{o.items.length === 1 ? '' : 's'}</Text>
             <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
               {o.items.slice(0, 4).map((i, idx) => (
-                <Image key={idx} source={{ uri: imageUrl(i.image) }} style={{ width: 44, height: 44, borderRadius: R.s, backgroundColor: C.brandXL }} />
+                <Image key={idx} source={{ uri: imageUrl(i.image) }} style={{ width: 44, height: 58, borderRadius: 4, backgroundColor: '#f3f3f3' }} />
               ))}
               {o.items.length > 4 ? <View style={{ width: 44, height: 44, borderRadius: R.s, backgroundColor: C.brandL, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontWeight: '800', color: C.brandD }}>+{o.items.length - 4}</Text></View> : null}
               <View style={{ flex: 1, alignItems: 'flex-end', justifyContent: 'center' }}>

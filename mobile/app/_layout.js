@@ -1,3 +1,4 @@
+import '../lib/textScale';
 import React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { Stack, usePathname } from 'expo-router';

@@ -73,10 +73,10 @@ export function Badge({ status, label }) {
 export function Chip({ label, active, onPress }) {
   return (
     <Pressable onPress={onPress} style={{
-      paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99, marginRight: 8,
+      paddingHorizontal: 12, paddingVertical: 6, borderRadius: 99, marginRight: 8,
       backgroundColor: active ? C.brand : '#fff', borderWidth: 1.5, borderColor: active ? C.brand : C.line
     }}>
-      <Text style={{ color: active ? '#fff' : C.ink2, fontWeight: '600', fontSize: 13.5 }}>{label}</Text>
+      <Text style={{ color: active ? '#fff' : C.ink2, fontWeight: '600', fontSize: 12.5 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -115,7 +115,7 @@ export function Section({ title, right, children, style }) {
   return (
     <View style={[{ marginTop: 18 }, style]}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, paddingHorizontal: 16 }}>
-        <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>{title}</Text>
+        <Text style={{ fontSize: 16, fontWeight: '800', color: C.ink }}>{title}</Text>
         {right}
       </View>
       {children}
@@ -230,7 +230,7 @@ export function PasswordField({ label, value, onChangeText, strength, style, ...
 export function TextTab({ label, active, onPress, strong }) {
   return (
     <Pressable onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 9, alignItems: 'center' }}>
-      <Text style={{ color: active ? C.ink : C.muted, fontWeight: active || strong ? '800' : '500', fontSize: 14.5 }}>{label}</Text>
+      <Text style={{ color: active ? C.ink : C.muted, fontWeight: active || strong ? '800' : '500', fontSize: 13 }}>{label}</Text>
       <View style={{ height: 2.5, width: 22, borderRadius: 2, marginTop: 5, backgroundColor: active ? C.brand : 'transparent' }} />
     </Pressable>
   );
@@ -241,7 +241,7 @@ export function CenterTitle({ children }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, marginTop: 22, marginBottom: 12 }}>
       <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
-      <Text style={{ fontWeight: '800', fontSize: 15.5, color: C.ink, letterSpacing: 0.3 }}>{children}</Text>
+      <Text style={{ fontWeight: '800', fontSize: 14, color: C.ink, letterSpacing: 0.3 }}>{children}</Text>
       <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
     </View>
   );
