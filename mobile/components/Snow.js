@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Animated, Dimensions, Easing, StyleSheet, View } from 'react-native';
 
 /** Gentle snowfall over the whole app. Far flakes are small and slow, near ones are big and faint, and they sway. Touches pass straight through. */
-export default function Snow({ count = 28 }) {
+export default function Snow({ count = 14 }) {
   const { width, height } = Dimensions.get('window');
   const [reduced, setReduced] = useState(false);
   useEffect(() => { AccessibilityInfo.isReduceMotionEnabled().then(setReduced).catch(() => {}); }, []);
@@ -19,13 +19,8 @@ export default function Snow({ count = 28 }) {
 
   useEffect(() => {
     if (reduced) return undefined;
-    const runs = flakes.map((f) => Animated.parallel([
-      Animated.sequence([Animated.delay(f.delay), Animated.loop(Animated.timing(f.y, { toValue: 1, duration: f.dur, easing: Easing.linear, useNativeDriver: true }))]),
-      Animated.loop(Animated.sequence([
-        Animated.timing(f.s, { toValue: 1, duration: f.swayDur, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(f.s, { toValue: 0, duration: f.swayDur, easing: Easing.inOut(Easing.sin), useNativeDriver: true })
-      ]))
-    ]));
+    // one cheap animation per flake: it falls and drifts sideways on the same pass
+    const runs = flakes.map((f) => Animated.sequence([Animated.delay(f.delay), Animated.loop(Animated.timing(f.y, { toValue: 1, duration: f.dur, easing: Easing.linear, useNativeDriver: true }))]));
     runs.forEach((r) => r.start());
     return () => runs.forEach((r) => r.stop());
   }, [flakes, reduced]);
@@ -34,12 +29,12 @@ export default function Snow({ count = 28 }) {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {flakes.map((f, i) => (
-        <Animated.View key={i} style={{
+        <Animated.View key={i} renderToHardwareTextureAndroid style={{
           position: 'absolute', left: f.x, top: -20, width: f.size, height: f.size, borderRadius: f.size / 2,
           backgroundColor: '#ffffff', opacity: f.a, borderWidth: 0.8, borderColor: 'rgba(110,165,240,0.55)',
           transform: [
             { translateY: f.y.interpolate({ inputRange: [0, 1], outputRange: [-20, height + 30] }) },
-            { translateX: f.s.interpolate({ inputRange: [0, 1], outputRange: [-f.sway, f.sway] }) }
+            { translateX: f.y.interpolate({ inputRange: [0, 0.5, 1], outputRange: [-f.sway, f.sway, -f.sway] }) }
           ]
         }} />
       ))}

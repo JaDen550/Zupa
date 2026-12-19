@@ -51,7 +51,7 @@ export default function SeasonBanner({ sn, live, onShop }) {
           <Path d="M0 20C50 4 110 6 165 17S270 30 335 13S385 9 400 15V40H0Z" fill="url(#h1)" />
           <Path d="M0 30C70 17 130 21 190 28S310 36 400 22V40H0Z" fill="url(#h2)" />
         </Svg>
-        <Animated.View pointerEvents="none" style={{ position: 'absolute', right: 6, bottom: 6, transform: [{ rotate: sway.interpolate({ inputRange: [0, 1], outputRange: ['-0.9deg', '0.9deg'] }) }] }}>
+        <Animated.View pointerEvents="none" renderToHardwareTextureAndroid style={{ position: 'absolute', right: 6, bottom: 6, transform: [{ rotate: sway.interpolate({ inputRange: [0, 1], outputRange: ['-0.9deg', '0.9deg'] }) }] }}>
           <ChristmasTree width={92} />
         </Animated.View>
       </LinearGradient>

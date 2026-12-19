@@ -24,9 +24,9 @@ export default function Lights() {
       {Array.from({ length: n }, (_, i) => {
         const c = COLORS[i % 4], x = (i + 0.5) * (width / n), sag = Math.sin(((i + 0.5) / n) * Math.PI * (n / 4)) * 4;
         return (
-          <Animated.View key={i} style={{ position: 'absolute', left: x - 6, top: 5 + Math.abs(sag), opacity: i % 2 ? b : a, alignItems: 'center' }}>
+          <Animated.View key={i} renderToHardwareTextureAndroid style={{ position: 'absolute', left: x - 6, top: 5 + Math.abs(sag), opacity: i % 2 ? b : a, alignItems: 'center' }}>
             <View style={{ width: 5, height: 4, backgroundColor: '#2a2a2e', borderRadius: 1 }} />
-            <View style={{ width: 12, height: 15, borderRadius: 7, backgroundColor: c, shadowColor: c, shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 }, elevation: 4 }}>
+            <View style={{ width: 12, height: 15, borderRadius: 7, backgroundColor: c }}>
               <View style={{ position: 'absolute', left: 3, top: 3, width: 3, height: 5, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.75)' }} />
             </View>
           </Animated.View>

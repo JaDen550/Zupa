@@ -60,7 +60,7 @@ export default function Cart() {
         {lines.map(({ p, qty, size }) => (
           <View key={p.id + '|' + (size || '')} style={{ flexDirection: 'row', gap: 12, padding: 12, borderBottomWidth: 1, borderBottomColor: C.line }}>
             <Pressable onPress={() => router.push('/product/' + p.id)}>
-              <Image source={{ uri: imageUrl(p.image) }} style={{ width: 78, height: 104, borderRadius: 4, backgroundColor: '#f3f3f3' }} resizeMode="cover" />
+              <Image source={{ uri: imageUrl(p.image) }} style={{ width: 78, height: 104, borderRadius: 4, backgroundColor: '#f3f3f3' }} resizeMode="cover" resizeMethod="resize" />
             </Pressable>
             <View style={{ flex: 1, justifyContent: 'space-between' }}>
               <View style={{ flexDirection: 'row', gap: 8 }}>

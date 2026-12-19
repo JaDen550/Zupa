@@ -67,7 +67,8 @@ export default function Shop() {
 
       <View style={{ flex: 1, flexDirection: 'row' }}>
         {/* left: category list, like the Shein Categories tab */}
-        <ScrollView style={{ width: SIDE, backgroundColor: '#f6f6f6' }} showsVerticalScrollIndicator={false}>
+        <View style={{ width: SIDE, flexGrow: 0, flexShrink: 0, backgroundColor: '#f6f6f6' }}>
+        <ScrollView showsVerticalScrollIndicator={false}>
           {sideCats.map((c) => {
             const on = category === c.id;
             return (
@@ -78,9 +79,10 @@ export default function Shop() {
             );
           })}
         </ScrollView>
+        </View>
 
         {/* right: sort row and products */}
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Page onRefresh={() => load(true)} refreshing={refreshing} stickyHeaderIndices={[0]} contentStyle={{ backgroundColor: '#fff', paddingBottom: 24 }}>
             <View style={{ backgroundColor: '#fff', paddingTop: 8, paddingBottom: 6 }}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8, gap: 6 }}>

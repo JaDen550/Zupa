@@ -20,7 +20,7 @@ export default function ProductCard({ p, width, compact }) {
   return (
     <Pressable onPress={() => router.push('/product/' + p.id)} style={{ width, backgroundColor: '#fff' }}>
       <View style={{ backgroundColor: '#f3f3f3', overflow: 'hidden' }}>
-        <Image source={{ uri: imageUrl(p.image) }} style={{ width: '100%', aspectRatio: 0.78, opacity: out ? 0.5 : 1 }} resizeMode="cover" />
+        <Image source={{ uri: imageUrl(p.image) }} style={{ width: '100%', aspectRatio: 0.78, opacity: out ? 0.5 : 1 }} resizeMode="cover" resizeMethod="resize" fadeDuration={0} />
         {deal ? (
           <View style={{ position: 'absolute', left: 0, top: 6, backgroundColor: '#e11d2e', paddingHorizontal: 6, paddingVertical: 1.5, borderTopRightRadius: 3, borderBottomRightRadius: 3 }}>
             <Text style={{ color: '#fff', fontSize: 10.5, fontWeight: '800' }}>-{dealPct(p)}%</Text>
