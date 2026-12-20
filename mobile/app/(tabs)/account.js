@@ -4,28 +4,46 @@ import { Text } from '../../components/ScaledText';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useApp } from '../../context/AppContext';
-import { DEFAULT_API_URL } from '../../lib/config';
 import { C, R } from '../../lib/theme';
 import Avatar from '../../components/Avatar';
 import { AVATARS } from '../../lib/avatars';
-import { Button, Card, Field, Page, PasswordField, Segmented, passwordIssue } from '../../components/ui';
+import { Button, Field, Page, PasswordField, passwordIssue } from '../../components/ui';
 import { Sheet } from '../../components/PaymentModals';
 import { api } from '../../lib/api';
 
-function Item({ icon, label, onPress, sub, color }) {
+/** One flat list row, Shein style: small outline icon, label, chevron, thin divider. */
+function Item({ icon, label, onPress, sub, color, last }) {
   return (
-    <Pressable onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 13 }}>
-      <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.brandL, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name={icon} size={19} color={color || C.brand} />
-      </View>
+    <Pressable onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: last ? 0 : 1, borderBottomColor: C.line, backgroundColor: '#fff' }}>
+      <Ionicons name={icon} size={20} color={color || C.ink} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontWeight: '700', color: C.ink, fontSize: 15.5 }}>{label}</Text>
-        {sub ? <Text style={{ color: C.muted, fontSize: 12.5 }}>{sub}</Text> : null}
+        <Text style={{ fontWeight: '600', color: color || C.ink, fontSize: 14.5 }}>{label}</Text>
+        {sub ? <Text style={{ color: C.muted, fontSize: 12, marginTop: 1 }}>{sub}</Text> : null}
       </View>
-      <Ionicons name="chevron-forward" size={18} color={C.muted} />
+      <Ionicons name="chevron-forward" size={16} color="#b5b5b5" />
     </Pressable>
   );
 }
+
+/** A quick-access tile (Orders, Wishlist, ...). */
+function Tile({ icon, label, count, onPress }) {
+  return (
+    <Pressable onPress={onPress} style={{ flex: 1, alignItems: 'center', paddingVertical: 14, gap: 6 }}>
+      <View>
+        <Ionicons name={icon} size={24} color={C.ink} />
+        {count ? <View style={{ position: 'absolute', top: -6, right: -12, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}><Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>{count}</Text></View> : null}
+      </View>
+      <Text style={{ fontSize: 12, color: C.ink2, fontWeight: '600' }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const Group = ({ children, title }) => (
+  <View style={{ marginTop: 8 }}>
+    {title ? <Text style={{ fontSize: 12, fontWeight: '800', color: C.muted, letterSpacing: 0.6, textTransform: 'uppercase', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 }}>{title}</Text> : null}
+    <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.line }}>{children}</View>
+  </View>
+);
 
 export default function Account() {
   const router = useRouter();
@@ -65,54 +83,64 @@ export default function Account() {
     { text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: logout }
   ]);
 
+  const editProfile = () => { setPName(user.name || ''); setPPhone(user.phone || ''); setPCity(user.city || ''); setPAvatar(user.avatar || ''); setPDeals(user.notifyDeals !== false); setSheet('profile'); };
   return (
-    <Page>
-      <View style={{ padding: 16, gap: 14 }}>
-        {user ? (
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-            <Avatar user={user} size={56} />
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>{user.name}</Text>
-              <Text style={{ color: C.muted }}>{user.email}</Text>
-              {isAdmin ? <Text style={{ color: C.purple, fontWeight: '800', fontSize: 12, marginTop: 2 }}>ADMINISTRATOR</Text> : null}
-            </View>
-          </Card>
-        ) : (
-          <Card>
-            <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>Welcome to {settings.storeName}</Text>
-            <Text style={{ color: C.muted, marginTop: 4, marginBottom: 14 }}>Sign in to check out, track orders and write reviews.</Text>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button title="Sign in" onPress={() => router.push('/login')} style={{ flex: 1 }} />
-              <Button title="Register" variant="outline" onPress={() => router.push('/register')} style={{ flex: 1 }} />
-            </View>
-          </Card>
-        )}
+    <Page contentStyle={{ paddingBottom: 30 }}>
+      {user ? (
+        <Pressable onPress={editProfile} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 18, backgroundColor: '#fff' }}>
+          <Avatar user={user} size={54} />
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '800', color: C.ink }}>{user.name}</Text>
+            <Text numberOfLines={1} style={{ color: C.muted, fontSize: 13, marginTop: 1 }}>{user.email}</Text>
+            {isAdmin ? <Text style={{ color: C.purple, fontWeight: '800', fontSize: 11, marginTop: 3, letterSpacing: 0.5 }}>ADMINISTRATOR</Text> : null}
+          </View>
+          <Ionicons name="create-outline" size={20} color={C.muted} />
+        </Pressable>
+      ) : (
+        <View style={{ padding: 16, backgroundColor: '#fff' }}>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink }}>Welcome to {settings.storeName}</Text>
+          <Text style={{ color: C.muted, marginTop: 4, marginBottom: 14, fontSize: 13 }}>Sign in to check out, track orders and write reviews.</Text>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Pressable onPress={() => router.push('/login')} style={{ flex: 1, backgroundColor: C.brand, borderRadius: 8, height: 42, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 14 }}>Sign in</Text>
+            </Pressable>
+            <Pressable onPress={() => router.push('/register')} style={{ flex: 1, borderWidth: 1.5, borderColor: C.ink, borderRadius: 8, height: 42, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: C.ink, fontWeight: '800', fontSize: 14 }}>Register</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
 
-        {isAdmin ? (
-          <Card style={{ backgroundColor: C.purpleL, borderColor: 'transparent' }}>
-            <Item icon="speedometer-outline" color={C.purple} label="Admin portal" sub="Dashboard, orders, payments, products…" onPress={() => router.push('/admin')} />
-          </Card>
-        ) : null}
+      {user && !isAdmin ? (
+        <View style={{ flexDirection: 'row', backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: C.line, marginTop: 1 }}>
+          <Tile icon="receipt-outline" label="Orders" onPress={() => router.push('/orders')} />
+          <Tile icon="heart-outline" label="Wishlist" count={wishlist.length} onPress={() => router.push('/wishlist')} />
+          <Tile icon="notifications-outline" label="Alerts" onPress={() => router.push('/notifications')} />
+        </View>
+      ) : null}
 
-        {!isAdmin ? (
-          <Card style={{ paddingVertical: 4 }}>
-            <Item icon="receipt-outline" label="My orders" onPress={() => router.push('/orders')} />
-            <Item icon="heart-outline" label="Wishlist" sub={`${wishlist.length} saved`} onPress={() => router.push('/wishlist')} />
-          </Card>
-        ) : null}
+      {isAdmin ? (
+        <Group>
+          <Item last icon="speedometer-outline" color={C.purple} label="Admin portal" sub="Dashboard, orders, payments, products" onPress={() => router.push('/admin')} />
+        </Group>
+      ) : null}
 
+      {user ? (
+        <Group title="Account">
+          <Item icon="person-outline" label="Edit profile" onPress={editProfile} />
+          <Item icon="key-outline" label="Change password" onPress={() => setSheet('password')} />
+          <Item last icon="shield-checkmark-outline" label="Sign out of other devices" onPress={signOutOthers} />
+        </Group>
+      ) : null}
 
-        {user ? (
-          <Card style={{ paddingVertical: 4 }}>
-            <Item icon="person-outline" label="Edit profile" onPress={() => { setPName(user.name || ''); setPPhone(user.phone || ''); setPCity(user.city || ''); setPAvatar(user.avatar || ''); setPDeals(user.notifyDeals !== false); setSheet('profile'); }} />
-            <Item icon="key-outline" label="Change password" onPress={() => setSheet('password')} />
-            <Item icon="shield-checkmark-outline" label="Sign out of other devices" onPress={signOutOthers} />
-            {!isAdmin ? <Item icon="trash-outline" label="Delete my account" color={C.red} onPress={() => setSheet('delete')} /> : null}
-          </Card>
-        ) : null}
-        {user ? <Button title="Sign out" variant="danger" icon="log-out-outline" onPress={signOut} /> : null}
-        <Text style={{ textAlign: 'center', color: C.muted, fontSize: 12 }}>{settings.storeName} · v1.0.0</Text>
-      </View>
+      {user ? (
+        <Group>
+          <Item last={isAdmin} icon="log-out-outline" label="Sign out" onPress={signOut} />
+          {!isAdmin ? <Item last icon="trash-outline" label="Delete my account" color={C.red} onPress={() => setSheet('delete')} /> : null}
+        </Group>
+      ) : null}
+
+      <Text style={{ textAlign: 'center', color: C.muted, fontSize: 11.5, marginTop: 18 }}>{settings.storeName} · v1.0.0</Text>
       <Sheet visible={sheet === 'profile'} title="Edit profile" onClose={closeSheet}>
         <Field label="Full name" value={pName} onChangeText={setPName} autoCapitalize="words" />
         <Field label="Phone" value={pPhone} onChangeText={setPPhone} keyboardType="phone-pad" />
