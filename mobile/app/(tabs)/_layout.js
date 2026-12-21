@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { Pressable } from 'react-native';
 import HeaderActions from '../../components/HeaderActions';
 import { C } from '../../lib/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../context/AppContext';
 
 const icon = (name) => ({ color, size, focused }) =>
@@ -13,6 +14,7 @@ const icon = (name) => ({ color, size, focused }) =>
 export default function TabsLayout() {
   const router = useRouter();
   const { cartCount } = useApp();
+  const insets = useSafeAreaInsets();   // the phone's own buttons / gesture bar must never cover our tabs
   const back = () => (
     <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} style={{ marginLeft: 14 }}>
       <Ionicons name="chevron-back" size={24} color={C.ink} />
@@ -25,7 +27,7 @@ export default function TabsLayout() {
         headerTitleAllowFontScaling: false, tabBarAllowFontScaling: false,
         headerRight: () => <HeaderActions />,
         tabBarActiveTintColor: C.brand, tabBarInactiveTintColor: '#8a8a8a',
-        tabBarStyle: { backgroundColor: '#fff', borderTopColor: C.line, height: 58, paddingBottom: 6, paddingTop: 4 },
+        tabBarStyle: { backgroundColor: '#fff', borderTopColor: C.line, height: 54 + insets.bottom, paddingBottom: 6 + insets.bottom, paddingTop: 4 },
         tabBarBadgeStyle: { backgroundColor: '#e11d2e', color: '#fff', fontWeight: '800', fontSize: 10.5 },
         tabBarLabelStyle: { fontWeight: '700', fontSize: 10.5 },
         headerStyle: { backgroundColor: '#fff' }, headerShadowVisible: false,

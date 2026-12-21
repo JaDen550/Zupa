@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from '
 import { Text, TextInput } from './ScaledText';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, R, STATUS, shadow } from '../lib/theme';
 
 export function Button({ title, onPress, variant = 'solid', loading, disabled, icon, style, small }) {
@@ -124,10 +125,11 @@ export function Section({ title, right, children, style }) {
 
 /** Scrollable page with pull-to-refresh. */
 export function Page({ children, onRefresh, refreshing, contentStyle, ...rest }) {
+  const insets = useSafeAreaInsets();
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: C.bg }}
-      contentContainerStyle={[{ paddingBottom: 40 }, contentStyle]}
+      contentContainerStyle={[{ paddingBottom: 40 + insets.bottom }, contentStyle]}
       keyboardShouldPersistTaps="handled"
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={C.brand} /> : undefined}
       {...rest}>

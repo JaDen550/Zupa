@@ -39,6 +39,7 @@ function Shell() {
         <Stack.Screen name="login" options={{ title: 'Sign in', presentation: 'modal' }} />
  <Stack.Screen name="forgot" options={{ title: 'Reset password', presentation: 'modal' }} />
         <Stack.Screen name="register" options={{ title: 'Create account', presentation: 'modal' }} />
+        <Stack.Screen name="pay-return" options={{ headerShown: false, animation: 'none' }} />
         <Stack.Screen name="admin" options={{ headerShown: false }} />
       </Stack>
       {activeSeason(settings, isAdmin) && !String(path).startsWith('/admin') ? <Snow /> : null}

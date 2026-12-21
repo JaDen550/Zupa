@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Text } from './ScaledText';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { api } from '../lib/api';
 import { C, R } from '../lib/theme';
 import { Button, Field } from './ui';
 
 export function Sheet({ visible, title, onClose, children }) {
+  const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#0008' }}>
@@ -17,7 +19,7 @@ export function Sheet({ visible, title, onClose, children }) {
             <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>{title}</Text>
             <Ionicons name="close" size={26} color={C.muted} onPress={onClose} />
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingTop: 6, paddingBottom: 34 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingTop: 6, paddingBottom: 34 + insets.bottom }}>
             {children}
           </ScrollView>
         </View>

@@ -86,8 +86,8 @@ export default function OrderScreen() {
   const payOnline = async () => {
     setPayBusy(true);
     try {
-      const r = await api('/api/orders/' + id + '/monime/start', { method: 'POST', body: {} });
-      await WebBrowser.openBrowserAsync(r.url);
+      const r = await api('/api/orders/' + id + '/monime/start', { method: 'POST', body: { app: true } });
+      await WebBrowser.openAuthSessionAsync(r.url, 'zupa://pay-return');
     } catch (e) { toast(e.message); } finally { setPayBusy(false); }
   };
 

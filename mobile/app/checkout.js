@@ -139,9 +139,9 @@ export default function Checkout() {
       if (method === 'monime') {
         // open the secure payment page; the order screen confirms the payment when the customer comes back
         let url = '';
-        try { url = (await api('/api/orders/' + encodeURIComponent(res.order.id) + '/monime/start', { method: 'POST', body: {} })).url; } catch (e2) { toast(e2.message); }
+        try { url = (await api('/api/orders/' + encodeURIComponent(res.order.id) + '/monime/start', { method: 'POST', body: { app: true } })).url; } catch (e2) { toast(e2.message); }
         goToOrder(res.order.id);
-        if (url) { try { await WebBrowser.openBrowserAsync(url); } catch { /* the order screen has a Pay now button */ } }
+        if (url) { try { await WebBrowser.openAuthSessionAsync(url, 'zupa://pay-return'); } catch { /* the order screen has a Pay now button */ } }
       } else if (res.payment && method === 'momo') setPending(res);
       else goToOrder(res.order.id);
     } catch (e) { setErr(e.message); } finally { setPlacing(false); }

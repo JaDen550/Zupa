@@ -41,6 +41,17 @@
     "experiments": {
       "typedRoutes": false
     },
-    "description": "ZUPA - Your everyday shopping destination."
+    "description": "ZUPA - Your everyday shopping destination.",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "91af8884-632d-4d0e-9773-0181ef30d6fe"
+      }
+    },
+    "owner": "jaden-z5ks-team"
   }
 }
