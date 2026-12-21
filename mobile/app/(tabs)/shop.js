@@ -27,6 +27,7 @@ export default function Shop() {
   const [refreshing, setRefreshing] = useState(false);
 
   // jump to a category when arriving from the home screen
+  useEffect(() => { if (params.sort) setSort(String(params.sort)); }, [params.sort]);
   useEffect(() => { if (params.category !== undefined) setCategory(String(params.category || '')); }, [params.category]);
   useEffect(() => { if (params.q) { setSearch(String(params.q)); setCategory(''); api('/api/search-log', { method: 'POST', auth: false, body: { term: String(params.q) } }).catch(() => {}); } }, [params.q]);
 

@@ -42,6 +42,15 @@ function payReturn(req, res) {
   const paid = !!(req.query && req.query.paid);
   const to = !ok ? '/#/orders' : paid ? `/#/order/${order}?paid=1` : '/#/shop';
   const flash = paid || !ok ? '' : 'Payment cancelled. Your items are still in your cart.';
+  if (req.query && req.query.app) {
+    // The customer paid from the ZUPA app: send them back into the app (custom address), with a button as a fallback.
+    const deep = `zupa://pay-return?order=${ok ? order : ''}&${paid ? 'paid=1' : 'cancelled=1'}`;
+    res.statusCode = 302;
+    res.setHeader('Location', deep);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZUPA</title></head><body style="font-family:Arial,sans-serif;text-align:center;padding:60px 20px;color:#333"><p>${paid ? 'Thank you! Your payment is being confirmed.' : 'Payment cancelled.'}</p><p><a href="${deep}" style="display:inline-block;background:#e8590c;color:#fff;text-decoration:none;font-weight:bold;padding:14px 26px;border-radius:10px">Return to the ZUPA app</a></p></body></html>`);
+  }
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
@@ -871,6 +880,7 @@ function sendOrderEmails(o) {
   o.emailsPending = false;
   const cust = db.users.find((u) => u.id === o.userId);
   if (!cust) return;
+  pushAdmins({ title: o.paymentStatus === 'paid' ? 'New paid order' : 'New order', body: `${o.id} from ${cust.name}: Le ${(o.totalUSD * o.exchangeRate).toLocaleString('en-US', { maximumFractionDigits: 0 })}`, link: '#/admin/orders', image: pushImageFor({ orderId: o.id }) });
   notify('new-order alert', alertTargets(), () => mailer.newOrderAlert(o, cust.name));
   if (cust.email && !/@zupa\.sl$/i.test(cust.email)) notify('order confirmation', cust.email, () => mailer.orderConfirmation(o, cust.name));
 }
@@ -880,7 +890,7 @@ function monimePaid(o, pay, sess) {
   pay.status = 'completed'; pay.reference = String(sess.orderNumber || sess.id || ''); pay.note = 'Paid online'; pay.verified = true; pay.updatedAt = nowIso;
   o.paymentStatus = 'paid'; if (o.status === 'awaiting_payment') o.status = 'paid'; o.updatedAt = nowIso;
   if (o.status === 'cancelled') { startRefund(o); }   // money arrived for an order we had already cancelled: it must go back
-  if (o.emailsPending) sendOrderEmails(o);
+  if (o.emailsPending) sendOrderEmails(o); else pushAdmins({ title: 'Payment received', body: `Order ${o.id} was paid online.`, link: '#/admin/orders' });
   notifyUser(o.userId, { type: 'order', orderId: o.id, title: 'Payment received', body: `We received your payment for order ${o.id}. Thank you!`, link: '#/order/' + o.id });
   notify('payment received', alertTargets(), () => mailer.paymentReceivedAlert(o, pay));
 }
@@ -908,13 +918,14 @@ app.post('/api/orders/:id/monime/start', auth, async (req, res) => {
     if (!pay) { pay = { id: uid('PAY'), orderId: o.id, amountUSD: o.totalUSD, currency: 'USD', exchangeRate: o.exchangeRate, method: 'monime', side: 'client', status: 'pending', reference: '', note: 'Awaiting online payment', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; db.payments.push(pay); }
     pay.attempts = (pay.attempts || 0) + 1;
     const site = siteBase(req);
+    const fromApp = (req.body || {}).app ? '&app=1' : '';
     const names = o.items.map((i) => `${i.qty}x ${i.name}`).join(', ');
     const sess = await monime('POST', '/v1/checkout-sessions', {
       name: `ZUPA order ${o.id}`.slice(0, 150),
       description: names.slice(0, 1000),
       reference: o.id,
-      successUrl: `${site}/pay/return?order=${encodeURIComponent(o.id)}&paid=1`,
-      cancelUrl: `${site}/pay/return?order=${encodeURIComponent(o.id)}&cancelled=1`,
+      successUrl: `${site}/pay/return?order=${encodeURIComponent(o.id)}&paid=1${fromApp}`,
+      cancelUrl: `${site}/pay/return?order=${encodeURIComponent(o.id)}&cancelled=1${fromApp}`,
       lineItems: [{ type: 'custom', name: `ZUPA order ${o.id}`, description: names.slice(0, 100), price: { currency: 'SLE', value: leMinor(o) }, quantity: 1 }],
       brandingOptions: { primaryColor: '#E8590C' },
       metadata: { orderId: o.id, paymentId: pay.id }
@@ -990,6 +1001,7 @@ app.post('/api/payments/:id/submit-reference', auth, (req, res) => {
   if (order.paymentStatus === 'failed') order.paymentStatus = 'unpaid';
   save();
   notify('payment alert', alertTargets(), () => mailer.paymentSubmittedAlert(order, pay));
+  pushAdmins({ title: 'Payment to verify', body: `Order ${order.id}: a customer sent payment details.`, link: '#/admin/payments' });
   res.json({ ok: true, payment: pay, order });
 });
 
@@ -1142,7 +1154,62 @@ function setPrice(p, b) {
      confirmed after 24 hours, an email follows (see sweepReceiveReminders).
    - 'deal': sent when a product's price drops, to customers who bought it or looked at it in the last 30 days. */
 if (!Array.isArray(db.notifications)) db.notifications = [];
+/* ---------------- Push notifications (phone banners, even when the app is closed) ----------------
+   The app gives the server an Expo push token for each phone; the server hands messages to Expo's free push service,
+   which delivers them through Google (Android). Every in-app notification is also sent as a push. */
+if (!Array.isArray(db.pushTokens)) db.pushTokens = [];
+if (!Array.isArray(db.pushLog)) db.pushLog = [];
+const pubUrl = () => String(process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'https://zupa-dk45.onrender.com').replace(/\/+$/, '');
+const absImg = (img) => (!img ? '' : /^https?:\/\//i.test(img) ? img : pubUrl() + '/' + String(img).replace(/^\/+/, ''));
+async function expoPush(messages) {
+  if (!messages.length) return;
+  const dead = new Set();
+  for (let i = 0; i < messages.length; i += 100) {
+    const chunk = messages.slice(i, i + 100);
+    try {
+      const r = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(chunk), signal: AbortSignal.timeout(15000) });
+      const j = await r.json().catch(() => ({}));
+      (j.data || []).forEach((t, k) => { if (t && t.status === 'error') { console.error('[ZUPA] push error:', t.message || t.details); if (t.details && t.details.error === 'DeviceNotRegistered') dead.add(chunk[k].to); } });
+    } catch (e) { console.error('[ZUPA] push could not be sent:', e.message); }
+  }
+  if (dead.size) { db.pushTokens = db.pushTokens.filter((t) => !dead.has(t.token)); save(); }
+}
+function pushToUsers(userIds, m) {
+  const ids = new Set(userIds);
+  const msgs = db.pushTokens.filter((t) => ids.has(t.userId)).map((t) => ({
+    to: t.token, title: String(m.title || 'ZUPA').slice(0, 80), body: String(m.body || '').slice(0, 220), sound: 'default', channelId: 'default', priority: 'high',
+    data: { link: m.link || '' }, ...(m.image ? { richContent: { image: absImg(m.image) } } : {})
+  }));
+  expoPush(msgs).catch(() => {});
+  return msgs.length;
+}
+const pushAdmins = (m) => pushToUsers(db.users.filter((u) => u.role === 'admin' && u.active !== false && !u.deletedAt).map((u) => u.id), m);
+function pushImageFor(n) {
+  if (n.image) return n.image;
+  if (n.productId) { const p = db.products.find((x) => x.id === n.productId); if (p && p.image) return p.image; }
+  if (n.orderId) { const o = db.orders.find((x) => x.id === n.orderId); const it = o && (o.items || [])[0]; if (it && it.image) return it.image; }
+  return '';
+}
+app.post('/api/push/register', auth, (req, res) => {
+  const token = String((req.body || {}).token || '');
+  if (!/^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,}\]$/.test(token)) return res.status(400).json({ error: 'Invalid push token.' });
+  const now = new Date().toISOString();
+  const row = db.pushTokens.find((t) => t.token === token);
+  if (row) { row.userId = req.user.id; row.lastSeen = now; } else db.pushTokens.push({ token, userId: req.user.id, platform: 'android', createdAt: now, lastSeen: now });
+  // a phone belongs to one signed-in person at a time; keep the list small
+  const mine = db.pushTokens.filter((t) => t.userId === req.user.id);
+  if (mine.length > 5) { const drop = new Set(mine.sort((a, b) => a.lastSeen.localeCompare(b.lastSeen)).slice(0, mine.length - 5).map((t) => t.token)); db.pushTokens = db.pushTokens.filter((t) => !drop.has(t.token)); }
+  save();
+  res.json({ ok: true });
+});
+app.post('/api/push/unregister', auth, (req, res) => {
+  const token = String((req.body || {}).token || '');
+  db.pushTokens = db.pushTokens.filter((t) => !(t.token === token && t.userId === req.user.id));
+  save();
+  res.json({ ok: true });
+});
 function notifyUser(userId, n) {
+  pushToUsers([userId], { title: n.title, body: n.body, link: n.link, image: pushImageFor(n) });
   db.notifications.push({ id: uid('N'), userId, readAt: null, createdAt: new Date().toISOString(), ...n });
   const mine = db.notifications.filter((x) => x.userId === userId);
   if (mine.length > 60) { const drop = new Set(mine.slice(0, mine.length - 60).map((x) => x.id)); db.notifications = db.notifications.filter((x) => !drop.has(x.id)); }
@@ -1611,6 +1678,7 @@ app.delete('/api/admin/users/:id', (req, res) => {
   const label = u.email;
   revokeUserTokens(u.id);
   db.notifications = (db.notifications || []).filter((n) => n.userId !== u.id);
+  db.pushTokens = (db.pushTokens || []).filter((t) => t.userId !== u.id);
   u.name = 'Deleted customer'; u.email = `deleted-${u.id}@deleted.invalid`; u.phone = ''; u.city = '';
   u.passwordHash = ''; u.salt = ''; u.deletedAt = new Date().toISOString(); u.reset = null; u.viewed = [];
   logAudit(req, 'customer.delete', label);
@@ -1710,6 +1778,30 @@ app.delete('/api/admin/coupons/:code/remove', (req, res) => {
   logAudit(req, 'coupon.remove', code);
   save();
   res.json({ ok: true });
+});
+
+/* push broadcast (admin): a campaign message to every customer's phone */
+app.get('/api/admin/push', (req, res) => {
+  const cust = new Set(db.users.filter((u) => u.role !== 'admin' && u.active !== false && !u.deletedAt && u.notifyDeals !== false).map((u) => u.id));
+  res.json({ devices: db.pushTokens.filter((t) => cust.has(t.userId)).length, log: db.pushLog.slice(-10).reverse() });
+});
+app.post('/api/admin/push/broadcast', (req, res) => {
+  if (limited(req, 'bcast', 10, 60 * 60000)) return res.status(429).json({ error: 'Too many broadcasts this hour. Please wait.' });
+  const { title, body, productId } = req.body || {};
+  const t = String(title || '').trim().slice(0, 60), b = String(body || '').trim().slice(0, 180);
+  if (t.length < 3 || b.length < 3) return res.status(400).json({ error: 'Please write a title and a message.' });
+  const p = productId ? db.products.find((x) => x.id === productId) : null;
+  if (productId && !p) return res.status(400).json({ error: 'That product was not found.' });
+  const ids = db.users.filter((u) => u.role !== 'admin' && u.active !== false && !u.deletedAt && u.notifyDeals !== false).map((u) => u.id);
+  const link = p ? '#/product/' + p.id : '#/shop';
+  const sent = pushToUsers(ids, { title: t, body: b, link, image: p ? p.image : '' });
+  for (const id of ids) db.notifications.push({ id: uid('N'), userId: id, readAt: null, createdAt: new Date().toISOString(), type: 'custom', title: t, body: b, link, ...(p ? { productId: p.id } : {}) });
+  for (const id of ids) { const mine = db.notifications.filter((x) => x.userId === id); if (mine.length > 60) { const drop = new Set(mine.slice(0, mine.length - 60).map((x) => x.id)); db.notifications = db.notifications.filter((x) => !drop.has(x.id)); } }
+  db.pushLog.push({ at: new Date().toISOString(), by: req.user.name, title: t, body: b, product: p ? p.name : '', devices: sent });
+  if (db.pushLog.length > 50) db.pushLog.splice(0, db.pushLog.length - 50);
+  logAudit(req, 'push.broadcast', t);
+  save();
+  res.json({ ok: true, devices: sent });
 });
 
 /* order-alert email address (owner only; never part of the public settings) */

@@ -9,7 +9,7 @@ import { fmtSeasonEnd } from '../lib/season';
 const BOKEH = [[4, 10, 34, 0.2], [34, 62, 22, 0.18], [46, 6, 18, 0.2], [58, 52, 30, 0.16], [70, 14, 24, 0.2]];
 
 /** Compact Christmas banner for the home carousel: icy sky, snowy hills, a lit tree, the sale code and a Shop link. Fills the height its parent gives it. */
-export default function SeasonBanner({ sn, live, onShop }) {
+export default function SeasonBanner({ sn, live, onShop, full = false, padTop = 14 }) {
   const sway = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const l = Animated.loop(Animated.sequence([
@@ -20,8 +20,8 @@ export default function SeasonBanner({ sn, live, onShop }) {
   }, [sway]);
 
   return (
-    <Pressable onPress={onShop} accessibilityRole="button" accessibilityLabel={sn.headline} style={{ flex: 1, borderRadius: 14, overflow: 'hidden' }}>
-      <LinearGradient colors={['#22c1ee', '#3b82f6', '#6d5ae6']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, paddingTop: 14, paddingLeft: 16, paddingRight: 12 }}>
+    <Pressable onPress={onShop} accessibilityRole="button" accessibilityLabel={sn.headline} style={{ flex: 1, borderRadius: full ? 0 : 14, overflow: 'hidden' }}>
+      <LinearGradient colors={['#22c1ee', '#3b82f6', '#6d5ae6']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, paddingTop: full ? padTop : 14, paddingLeft: 16, paddingRight: 12, justifyContent: full ? 'center' : 'flex-start', paddingBottom: full ? 34 : 0 }}>
         {BOKEH.map(([l, t, s, o], i) => (
           <View key={i} pointerEvents="none" style={{ position: 'absolute', left: `${l}%`, top: `${t}%`, width: s, height: s, borderRadius: s / 2, backgroundColor: '#fff', opacity: o }} />
         ))}
@@ -51,8 +51,8 @@ export default function SeasonBanner({ sn, live, onShop }) {
           <Path d="M0 20C50 4 110 6 165 17S270 30 335 13S385 9 400 15V40H0Z" fill="url(#h1)" />
           <Path d="M0 30C70 17 130 21 190 28S310 36 400 22V40H0Z" fill="url(#h2)" />
         </Svg>
-        <Animated.View pointerEvents="none" renderToHardwareTextureAndroid style={{ position: 'absolute', right: 6, bottom: 6, transform: [{ rotate: sway.interpolate({ inputRange: [0, 1], outputRange: ['-0.9deg', '0.9deg'] }) }] }}>
-          <ChristmasTree width={92} />
+        <Animated.View pointerEvents="none" renderToHardwareTextureAndroid style={{ position: 'absolute', right: 6, bottom: full ? 10 : 6, transform: [{ rotate: sway.interpolate({ inputRange: [0, 1], outputRange: ['-0.9deg', '0.9deg'] }) }] }}>
+          <ChristmasTree width={full ? 118 : 92} />
         </Animated.View>
       </LinearGradient>
     </Pressable>

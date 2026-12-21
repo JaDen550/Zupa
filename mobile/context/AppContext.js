@@ -3,6 +3,7 @@ import { Animated, Text, View } from 'react-native';
 import { api, setBaseUrl, setToken, setUnauthorizedHandler } from '../lib/api';
 import { DEFAULT_API_URL } from '../lib/config';
 import { initDevice } from '../lib/device';
+import { unregisterPush } from '../lib/push';
 import { getJSON, getToken, setJSON, setTokenStored } from '../lib/storage';
 import { money, moneyCompact, secondCurrency } from '../lib/format';
 import { C, R } from '../lib/theme';
@@ -98,6 +99,7 @@ export function AppProvider({ children }) {
     finishAuth(await api('/api/auth/verify', { method: 'POST', body: { email, code }, auth: false }));
   const resendCode = (email) => api('/api/auth/resend', { method: 'POST', body: { email }, auth: false });
   const logout = async () => {
+    await unregisterPush();
     try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* ignore */ }
     await signOutLocal();
   };

@@ -1760,7 +1760,7 @@ function adminGate(app) {
 }
 const ADMIN_TABS = [
   ['dashboard', '📊', 'Dashboard'], ['products', '📦', 'Products'], ['orders', '🧾', 'Orders'],
-  ['payments', '💳', 'Payments'], ['customers', '👥', 'Customers'], ['coupons', '🏷️', 'Coupons'], ['feedback', '💬', 'Feedback'], ['admins', '🛡️', 'Admins'], ['settings', '⚙️', 'Settings']
+  ['payments', '💳', 'Payments'], ['customers', '👥', 'Customers'], ['coupons', '🏷️', 'Coupons'], ['notify', '🔔', 'Notify'], ['feedback', '💬', 'Feedback'], ['admins', '🛡️', 'Admins'], ['settings', '⚙️', 'Settings']
 ];
 async function renderAdmin(app, tab) {
   if (!state.user || state.user.role !== 'admin') { adminGate(app); return; }
@@ -1784,6 +1784,7 @@ async function renderAdmin(app, tab) {
     else if (tab === 'payments') await adminPayments(c);
     else if (tab === 'customers') await adminCustomers(c);
     else if (tab === 'coupons') await adminCoupons(c);
+    else if (tab === 'notify') await adminNotify(c);
     else if (tab === 'feedback') await adminFeedback(c);
     else if (tab === 'admins') await adminAdmins(c);
     else if (tab === 'settings') adminSettings(c);
@@ -2564,6 +2565,37 @@ async function adminAdmins(c) {
       catch (e) { $('#rpErr', m).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; }
     });
   }));
+}
+
+async function adminNotify(c) {
+  const [info, prods] = await Promise.all([api('/api/admin/push'), api('/api/products')]);
+  c.innerHTML = `
+    <div class="section-head"><div><h2>Notify customers</h2><p>Send a message to customers' phones, even when the app is closed. It also appears in their in-app notifications.</p></div></div>
+    <div class="admin-grid-2">
+      <div class="panel">
+        <h3>New message</h3>
+        <p class="muted" style="margin:0 0 12px">It will reach about <b>${info.devices}</b> phone${info.devices === 1 ? '' : 's'} that have the app installed and allow notifications.</p>
+        <div id="pnErr"></div>
+        <div class="field"><label>Title <span class="muted">(short)</span></label><input id="pnTitle" maxlength="60" placeholder="E.g. A limited-time sale is here!"></div>
+        <div class="field"><label>Message</label><textarea id="pnBody" maxlength="180" rows="3" placeholder="E.g. Fresh deals on electronics are waiting for you."></textarea></div>
+        <div class="field"><label>Product to show <span class="muted">(optional: adds its picture and opens it)</span></label>
+          <select id="pnProd"><option value="">None, open the shop</option>${prods.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></div>
+        <button class="btn block" id="pnSend">Send to customers</button>
+      </div>
+      <div class="panel">
+        <h3>Recently sent</h3>
+        ${info.log.length ? info.log.map(l => `<div style="padding:10px 0;border-bottom:1px solid var(--line,#eee)"><b>${esc(l.title)}</b><div class="muted" style="font-size:13px">${esc(l.body)}</div><div class="muted" style="font-size:12px;margin-top:2px">${fmtDate(l.at)} · ${esc(l.by)} · ${l.devices} phone${l.devices === 1 ? '' : 's'}${l.product ? ' · ' + esc(l.product) : ''}</div></div>`).join('') : '<p class="muted">Nothing sent yet.</p>'}
+        <p class="muted" style="font-size:12px;margin-top:12px">Use this sparingly: a few messages a week keeps customers happy. Customers who switched off deal alerts in their profile are skipped.</p>
+      </div>
+    </div>`;
+  $('#pnSend', c).addEventListener('click', () => {
+    const title = $('#pnTitle', c).value.trim(), body = $('#pnBody', c).value.trim(), productId = $('#pnProd', c).value;
+    if (title.length < 3 || body.length < 3) { $('#pnErr', c).innerHTML = '<div class="error-text">Please write a title and a message.</div>'; return; }
+    confirmDialog('Send to all customers?', `"${title}" will be sent to ${info.devices} phone${info.devices === 1 ? '' : 's'} now. This cannot be undone.`, async () => {
+      try { const r = await api('/api/admin/push/broadcast', { method: 'POST', body: { title, body, productId } }); toast('Sent to ' + r.devices + ' phone' + (r.devices === 1 ? '' : 's')); adminNotify(c); }
+      catch (e) { $('#pnErr', c).innerHTML = `<div class="error-text">${esc(e.message)}</div>`; }
+    });
+  });
 }
 
 async function adminCoupons(c) {

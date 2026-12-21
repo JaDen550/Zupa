@@ -1,13 +1,31 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '../components/ScaledText';
-import { Stack, usePathname } from 'expo-router';
+import { Stack, usePathname, useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppProvider, useApp } from '../context/AppContext';
 import { C } from '../lib/theme';
 import Snow from '../components/Snow';
 import { activeSeason } from '../lib/season';
+import { pushSupported, registerPush } from '../lib/push';
+
+/** Registers this phone for push messages after sign-in, and opens the right screen when a notification is tapped. */
+function PushSetup() {
+  const { user } = useApp();
+  const router = useRouter();
+  useEffect(() => { if (user) registerPush(); }, [user?.id]);
+  const last = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    const c = last && last.notification && last.notification.request && last.notification.request.content;
+    const link = c && c.data && c.data.link;
+    if (!link || last.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    const route = String(link).replace(/^#/, '');
+    if (route.startsWith('/')) setTimeout(() => { try { router.push(route); } catch { /* ignore */ } }, 400);
+  }, [last && last.notification && last.notification.request && last.notification.request.identifier]);
+  return null;
+}
 
 function Shell() {
   const { ready, settings, isAdmin } = useApp();
@@ -22,6 +40,7 @@ function Shell() {
   return (
     <>
       <StatusBar style="dark" />
+      {pushSupported ? <PushSetup /> : null}
       <Stack
         screenOptions={{
           headerTitleAllowFontScaling: false,

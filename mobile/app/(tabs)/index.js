@@ -1,130 +1,176 @@
-import React from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Text } from '../../components/ScaledText';
 import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../context/AppContext';
-import { api } from '../../lib/api';
+import { api, imageUrl } from '../../lib/api';
 import { useLoad } from '../../lib/hooks';
 import { C } from '../../lib/theme';
 import { activeSeason } from '../../lib/season';
-import { CenterTitle, Chip, ErrorBox, Loading, Page, Section, TextTab } from '../../components/ui';
+import { CenterTitle, Chip, ErrorBox, Loading, Page, Section } from '../../components/ui';
 import HeaderActions from '../../components/HeaderActions';
 import ProductGrid from '../../components/ProductGrid';
 import ProductRow from '../../components/ProductRow';
-import Carousel from '../../components/Carousel';
+import HomeHero from '../../components/HomeHero';
+import PromoBanner from '../../components/PromoBanner';
 import Lights from '../../components/Lights';
 import SeasonBanner from '../../components/SeasonBanner';
 
-const CAT_ICON = {
-  Electronics: 'phone-portrait-outline', Fashion: 'shirt-outline', 'Food & Agro': 'nutrition-outline',
-  'Home & Craft': 'home-outline', Beauty: 'sparkles-outline', Sports: 'basketball-outline', 'TBT (The Bold Tribe)': 'flame-outline'
-};
+const HERO = 290;          // banner height under the floating header
+const HEADER_BELOW = 100;  // space the header takes (below the status bar) before the banner's own content starts
+
+/** A header tab: white on the banner, dark once the page has scrolled and the header turns white. */
+function HTab({ label, active, dark, onPress }) {
+  const color = dark ? (active ? C.ink : C.muted) : (active ? '#fff' : 'rgba(255,255,255,0.85)');
+  return (
+    <Pressable onPress={onPress} style={{ paddingHorizontal: 11, paddingVertical: 7, alignItems: 'center' }}>
+      <Text style={{ color, fontWeight: active ? '800' : '600', fontSize: 13.5 }}>{label}</Text>
+      <View style={{ height: 2.5, width: 20, borderRadius: 2, marginTop: 4, backgroundColor: active ? (dark ? C.brand : '#fff') : 'transparent' }} />
+    </Pressable>
+  );
+}
+
+/** A shortcut tile: a product photo with a dark label under it. */
+function Tile({ image, label, onPress, w }) {
+  return (
+    <Pressable onPress={onPress} style={{ width: w, marginRight: 6 }}>
+      <View style={{ height: w * 1.05, backgroundColor: '#f1f1f1', borderTopLeftRadius: 5, borderTopRightRadius: 5, overflow: 'hidden' }}>
+        {image ? <Image source={{ uri: imageUrl(image) }} style={{ width: '100%', height: '100%' }} resizeMode="cover" resizeMethod="resize" fadeDuration={0} /> : null}
+      </View>
+      <View style={{ height: 40, backgroundColor: '#3a3a3c', borderBottomLeftRadius: 5, borderBottomRightRadius: 5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+        <Text numberOfLines={2} style={{ color: '#fff', fontWeight: '800', fontSize: 11.5, textAlign: 'center' }}>{label}</Text>
+      </View>
+    </Pressable>
+  );
+}
 
 export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const { settings, fmt, refreshSettings, user, isAdmin } = useApp();
   const { data, error, loading, refreshing, refresh, reload } = useLoad(() => api('/api/home-feed', { auth: false }));
   const { data: all, refresh: refreshAll } = useLoad(() => api('/api/products', { auth: false }));
+  const [stuck, setStuck] = useState(false);       // header turns white after the banner scrolls away
+  const [focused, setFocused] = useState(true);
+  useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const sn = activeSeason(settings, isAdmin);
   const list = Array.isArray(all) ? all : [];
-  // products whose price dropped by at least 5% (the Deals row only appears when there are some)
   const deals = list.filter((p) => p.wasPriceUSD > p.priceUSD && (p.wasPriceUSD - p.priceUSD) / p.wasPriceUSD >= 0.05);
   const gifts = data ? [...deals, ...data.featured.filter((p) => !deals.some((d) => d.id === p.id))].slice(0, 8) : [];
-  // "Recommended for you": what people are looking at first, then everything else
   const foryou = (() => {
     const seen = new Set(), out = [];
     for (const p of [...(data ? data.trending : []), ...(data ? data.newest : []), ...list]) if (!seen.has(p.id)) { seen.add(p.id); out.push(p); }
     return out;
   })();
   const free = settings.freeShippingOverUSD > 0;
+  const top = insets.top;
+  const go = (params) => router.push({ pathname: '/shop', params });
+
+  // shortcut tiles, each with a real product photo
+  const byRating = [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+  const cheapest = [...list].sort((a, b) => a.priceUSD - b.priceUSD);
+  const newest = data && data.newest && data.newest.length ? data.newest : list;
+  const tiles = [
+    { label: 'New in', image: newest[0] && newest[0].image, params: { sort: 'newest', category: '' } },
+    { label: 'Top rated', image: byRating[0] && byRating[0].image, params: { sort: 'rating', category: '' } },
+    { label: 'Best prices', image: cheapest[0] && cheapest[0].image, params: { sort: 'price-asc', category: '' } },
+    { label: sn ? 'Gift ideas' : 'Featured', image: (data && data.featured[0] && data.featured[0].image) || (list[0] && list[0].image), params: { sort: 'featured', category: '' } }
+  ];
+  const tileW = Math.floor((width - 20 - 6 * 3) / 4);
+
+  // category pictures: the first product of each category
+  const catImg = (c) => { const p = list.find((x) => x.category === c); return p ? p.image : null; };
+  const cw = Math.floor((width - 16) / 5);
+
+  const onScroll = (e) => {
+    const y = e.nativeEvent.contentOffset.y;
+    const s = y > HERO - top - HEADER_BELOW;
+    if (s !== stuck) setStuck(s);
+  };
 
   return (
-    <Page onRefresh={() => { refreshSettings(); refresh(); refreshAll(); }} refreshing={refreshing} stickyHeaderIndices={[0]} contentStyle={{ backgroundColor: '#fff' }}>
-      {/* sticky top: logo, search, alerts, and the category tabs */}
-      <View style={{ backgroundColor: '#fff', paddingTop: insets.top + 6, zIndex: 5 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12 }}>
-          <Pressable onPress={() => router.push(user ? '/account' : '/login')} accessibilityLabel="Account">
-            <Image source={require('../../assets/logo.png')} style={{ width: 36, height: 36 }} resizeMode="contain" />
-          </Pressable>
-          <Pressable onPress={() => router.push('/shop')} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', height: 40, borderRadius: 20, borderWidth: 1.5, borderColor: C.brand, backgroundColor: '#fff', paddingLeft: 12 }}>
-            <Ionicons name="search" size={17} color={C.muted} />
-            <Text numberOfLines={1} style={{ flex: 1, color: C.muted, fontSize: 13, marginLeft: 8 }}>Search products</Text>
-            <View style={{ width: 52, height: 40 - 6, marginRight: 1.5, borderRadius: 17, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="search" size={18} color="#fff" />
-            </View>
-          </Pressable>
-          <View style={{ marginRight: -12 }}><HeaderActions /></View>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 6, marginTop: 2 }}>
-          <TextTab label="All" active strong onPress={() => {}} />
-          {settings.categories.map((c) => <TextTab key={c} label={c} onPress={() => router.push({ pathname: '/shop', params: { category: c } })} />)}
-        </ScrollView>
-        {sn ? <Lights /> : null}
-        <View style={{ height: 1, backgroundColor: C.line }} />
-      </View>
-
-      {/* banners */}
-      <View style={{ marginTop: sn ? 26 : 12 }}>
-        <Carousel height={158}>
+    <View style={{ flex: 1, backgroundColor: '#fff' }}>
+      {focused ? <StatusBar style={stuck ? 'dark' : 'light'} /> : null}
+      <Page onScroll={onScroll} scrollEventThrottle={32}
+        onRefresh={() => { refreshSettings(); refresh(); refreshAll(); }} refreshing={refreshing}
+        contentStyle={{ backgroundColor: '#fff', paddingBottom: 30 }}>
+        {/* the banner, full width, runs up behind the header */}
+        <HomeHero height={top + HERO}>
           {[
-            sn ? <SeasonBanner key="season" sn={sn} live={!!settings.seasonLive} onShop={() => router.push('/shop')} /> : null,
-            free ? (
-              <Pressable key="free" onPress={() => router.push('/shop')} style={{ flex: 1, borderRadius: 14, overflow: 'hidden' }}>
-                <LinearGradient colors={['#b93a07', '#ea580c', '#fb923c']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, paddingLeft: 18, justifyContent: 'center' }}>
-                  {/* soft rings and glow for depth */}
-                  <View pointerEvents="none" style={{ position: 'absolute', right: -44, top: -50, width: 190, height: 190, borderRadius: 95, borderWidth: 26, borderColor: 'rgba(255,255,255,0.10)' }} />
-                  <View pointerEvents="none" style={{ position: 'absolute', right: 40, bottom: -70, width: 150, height: 150, borderRadius: 75, backgroundColor: 'rgba(251,191,36,0.28)' }} />
-                  <View pointerEvents="none" style={{ position: 'absolute', right: 120, top: 14, width: 10, height: 10, borderRadius: 5, backgroundColor: 'rgba(255,255,255,0.5)' }} />
-                  <View pointerEvents="none" style={{ position: 'absolute', right: 22, top: 40, width: 78, height: 78, borderRadius: 39, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}>
-                    <Ionicons name="bicycle" size={40} color={C.brandD} />
-                  </View>
-                  <View style={{ maxWidth: '62%' }}>
-                    <Text style={{ color: '#fde68a', fontSize: 11.5, fontWeight: '800', letterSpacing: 1.6 }}>ZUPA DELIVERY</Text>
-                    <Text style={{ color: '#fff', fontSize: 23, fontWeight: '900', marginTop: 2 }}>Free delivery</Text>
-                    <Text style={{ color: 'rgba(255,255,255,0.95)', marginTop: 1, fontSize: 13 }}>on orders over {fmt(settings.freeShippingOverUSD)}</Text>
-                    <View style={{ alignSelf: 'flex-start', marginTop: 10, backgroundColor: '#1f2124', borderRadius: 8, paddingHorizontal: 13, paddingVertical: 6 }}>
-                      <Text style={{ color: '#fbbf24', fontWeight: '800', fontSize: 12.5 }}>Shop now</Text>
-                    </View>
-                  </View>
-                </LinearGradient>
-              </Pressable>
-            ) : null
+            sn ? <SeasonBanner key="season" sn={sn} live={!!settings.seasonLive} onShop={() => go({ category: '' })} full padTop={top + HEADER_BELOW} /> : null,
+            free ? <PromoBanner key="free" kind="delivery" label="ZUPA DELIVERY" title="Free delivery" line={`on orders over ${fmt(settings.freeShippingOverUSD)}`} onPress={() => go({ category: '' })} padTop={top + HEADER_BELOW} /> : null,
+            <PromoBanner key="brand" kind="brand" label="NEW ARRIVALS" title={'Fresh finds,\nevery week'} line="Your everyday shopping destination" onPress={() => go({ sort: 'newest', category: '' })} padTop={top + HEADER_BELOW} />
           ].filter(Boolean)}
-        </Carousel>
+        </HomeHero>
+
+        {/* shortcut tiles */}
+        {list.length ? (
+          <View style={{ flexDirection: 'row', paddingHorizontal: 10, marginTop: 8 }}>
+            {tiles.map((t) => <Tile key={t.label} w={tileW} image={t.image} label={t.label} onPress={() => go(t.params)} />)}
+          </View>
+        ) : null}
+
+        {/* category pictures, five to a row */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8, marginTop: 14 }}>
+          {settings.categories.map((c) => (
+            <Pressable key={c} onPress={() => go({ category: c })} style={{ width: cw, alignItems: 'center', marginBottom: 12 }}>
+              <View style={{ width: cw - 14, height: cw - 14, borderRadius: 16, backgroundColor: '#f3f3f3', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+                {catImg(c)
+                  ? <Image source={{ uri: imageUrl(catImg(c)) }} style={{ width: '100%', height: '100%' }} resizeMode="cover" resizeMethod="resize" fadeDuration={0} />
+                  : <Ionicons name="pricetag-outline" size={22} color={C.muted} />}
+              </View>
+              <Text numberOfLines={2} style={{ textAlign: 'center', fontSize: 10.5, color: C.ink2, marginTop: 5, paddingHorizontal: 1, minHeight: 28 }}>{c}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {loading ? <Loading /> : error ? <ErrorBox message={error} onRetry={reload} /> : (
+          <>
+            {deals.length ? (
+              <Section title="Deals" right={<Chip label="See all" onPress={() => go({ sort: 'price-asc', category: '' })} />} style={{ marginTop: 8 }}>
+                <ProductRow products={deals} />
+              </Section>
+            ) : null}
+            {sn && gifts.length ? (
+              <Section title="Christmas gift ideas" right={<Chip label="See all" onPress={() => go({ category: '' })} />} style={{ marginTop: 14 }}>
+                <ProductRow products={gifts} />
+              </Section>
+            ) : null}
+            <CenterTitle>Recommended for you</CenterTitle>
+            <ProductGrid products={foryou} />
+          </>
+        )}
+      </Page>
+
+      {/* floating header: transparent over the banner, white after scrolling */}
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0 }}>
+        {!stuck ? <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)']} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: top + 110 }} /> : null}
+        <View style={{ paddingTop: top + 6, backgroundColor: stuck ? '#fff' : 'transparent', borderBottomWidth: stuck ? 1 : 0, borderBottomColor: C.line }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12 }}>
+            <Pressable onPress={() => router.push(user ? '/account' : '/login')} accessibilityLabel="Account">
+              <Image source={require('../../assets/logo.png')} style={{ width: 36, height: 36 }} resizeMode="contain" />
+            </Pressable>
+            <Pressable onPress={() => router.push('/shop')} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', height: 40, borderRadius: 20, backgroundColor: '#fff', borderWidth: 1.5, borderColor: C.brand, paddingLeft: 12 }}>
+              <Ionicons name="search" size={17} color={C.muted} />
+              <Text numberOfLines={1} style={{ flex: 1, color: C.muted, fontSize: 13, marginLeft: 8 }}>Search products</Text>
+              <View style={{ width: 52, height: 34, marginRight: 1.5, borderRadius: 17, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="search" size={18} color="#fff" />
+              </View>
+            </Pressable>
+            <View style={{ marginRight: -12 }}><HeaderActions light={!stuck} /></View>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 6, marginTop: 2 }}>
+            <HTab label="All" active dark={stuck} onPress={() => {}} />
+            {settings.categories.map((c) => <HTab key={c} label={c} dark={stuck} onPress={() => go({ category: c })} />)}
+          </ScrollView>
+          {sn ? <Lights /> : null}
+        </View>
       </View>
-
-      {/* category circles */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 16 }}>
-        {settings.categories.map((c) => (
-          <Pressable key={c} onPress={() => router.push({ pathname: '/shop', params: { category: c } })} style={{ alignItems: 'center', width: 70 }}>
-            <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#f6f6f6', alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name={CAT_ICON[c] || 'pricetag-outline'} size={22} color={C.ink} />
-            </View>
-            <Text numberOfLines={2} style={{ textAlign: 'center', fontSize: 10.5, color: C.ink2, marginTop: 5, paddingHorizontal: 2 }}>{c}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-
-      {loading ? <Loading /> : error ? <ErrorBox message={error} onRetry={reload} /> : (
-        <>
-          {deals.length ? (
-            <Section title="Deals" right={<Chip label="See all" onPress={() => router.push('/shop')} />} style={{ marginTop: 20 }}>
-              <ProductRow products={deals} />
-            </Section>
-          ) : null}
-          {sn && gifts.length ? (
-            <Section title="Christmas gift ideas" right={<Chip label="See all" onPress={() => router.push('/shop')} />} style={{ marginTop: 14 }}>
-              <ProductRow products={gifts} />
-            </Section>
-          ) : null}
-          <CenterTitle>Recommended for you</CenterTitle>
-          <ProductGrid products={foryou} />
-        </>
-      )}
-    </Page>
+    </View>
   );
 }
