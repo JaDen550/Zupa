@@ -2576,6 +2576,14 @@ async function adminNotify(c) {
         <h3>New message</h3>
         <p class="muted" style="margin:0 0 12px">It will reach about <b>${info.devices}</b> phone${info.devices === 1 ? '' : 's'} that have the app installed and allow notifications.</p>
         <div id="pnErr"></div>
+        <div class="field"><label>Quick start <span class="muted">(fills the boxes below; edit as you like)</span></label>
+          <div style="display:flex;flex-wrap:wrap;gap:6px" id="pnTpl">
+            <button type="button" class="btn ghost sm" data-t="0">Selling fast</button>
+            <button type="button" class="btn ghost sm" data-t="1">Price drop</button>
+            <button type="button" class="btn ghost sm" data-t="2">New arrivals</button>
+            <button type="button" class="btn ghost sm" data-t="3">Flash sale</button>
+            <button type="button" class="btn ghost sm" data-t="4">Free delivery</button>
+          </div></div>
         <div class="field"><label>Title <span class="muted">(short)</span></label><input id="pnTitle" maxlength="60" placeholder="E.g. A limited-time sale is here!"></div>
         <div class="field"><label>Message</label><textarea id="pnBody" maxlength="180" rows="3" placeholder="E.g. Fresh deals on electronics are waiting for you."></textarea></div>
         <div class="field"><label>Product to show <span class="muted">(optional: adds its picture and opens it)</span></label>
@@ -2588,6 +2596,17 @@ async function adminNotify(c) {
         <p class="muted" style="font-size:12px;margin-top:12px">Use this sparingly: a few messages a week keeps customers happy. Customers who switched off deal alerts in their profile are skipped.</p>
       </div>
     </div>`;
+  const TPL = [
+    { t: 'Selling fast', b: n => `Many shoppers already grabbed ${n || 'this'}. Get yours before it is gone.` },
+    { t: 'Your price is ready', b: n => `${n || 'Your favourite item'} just dropped in price. Have a look now.` },
+    { t: 'New arrivals are here', b: n => `Fresh finds just landed${n ? ', including ' + n : ''}. Take a look.` },
+    { t: 'A limited-time sale is on', b: n => `Quality picks${n ? ' like ' + n : ''} at special prices. Shop before it ends.` },
+    { t: 'Free delivery today', b: () => 'Order now and enjoy free delivery on qualifying orders.' }
+  ];
+  $$('#pnTpl [data-t]', c).forEach(b => b.addEventListener('click', () => {
+    const t = TPL[+b.dataset.t], sel = $('#pnProd', c), n = sel.value ? sel.options[sel.selectedIndex].text : '';
+    $('#pnTitle', c).value = t.t; $('#pnBody', c).value = t.b(n).slice(0, 180);
+  }));
   $('#pnSend', c).addEventListener('click', () => {
     const title = $('#pnTitle', c).value.trim(), body = $('#pnBody', c).value.trim(), productId = $('#pnProd', c).value;
     if (title.length < 3 || body.length < 3) { $('#pnErr', c).innerHTML = '<div class="error-text">Please write a title and a message.</div>'; return; }

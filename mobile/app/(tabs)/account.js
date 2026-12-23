@@ -10,6 +10,7 @@ import { AVATARS } from '../../lib/avatars';
 import { Button, Field, Page, PasswordField, passwordIssue } from '../../components/ui';
 import { Sheet } from '../../components/PaymentModals';
 import { api } from '../../lib/api';
+import { openLegal } from '../../lib/legal';
 
 /** One flat list row, Shein style: small outline icon, label, chevron, thin divider. */
 function Item({ icon, label, onPress, sub, color, last }) {
@@ -139,6 +140,11 @@ export default function Account() {
           {!isAdmin ? <Item last icon="trash-outline" label="Delete my account" color={C.red} onPress={() => setSheet('delete')} /> : null}
         </Group>
       ) : null}
+
+      <Group title="About">
+        <Item icon="shield-checkmark-outline" label="Privacy policy" onPress={() => openLegal('privacy')} />
+        <Item last icon="document-text-outline" label="Terms of service" onPress={() => openLegal('terms')} />
+      </Group>
 
       <Text style={{ textAlign: 'center', color: C.muted, fontSize: 11.5, marginTop: 18 }}>{settings.storeName} · v1.0.0</Text>
       <Sheet visible={sheet === 'profile'} title="Edit profile" onClose={closeSheet}>

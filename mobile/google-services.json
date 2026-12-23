@@ -7,6 +7,25 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:411186825533:android:57d89602b29b17367e1d54",
+        "android_client_info": {
+          "package_name": "sl.zupa.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDIM3wDktuElflawCucH-Nx_BwXjeGAsXc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:411186825533:android:9f32b2f0e760f4237e1d54",
         "android_client_info": {
           "package_name": "zupa.app"

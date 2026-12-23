@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useApp } from '../context/AppContext';
 import { C } from '../lib/theme';
 import { Button, Field, Page, PasswordField, passwordIssue } from '../components/ui';
+import { openLegal } from '../lib/legal';
 
 export default function Register() {
   const router = useRouter();
@@ -71,6 +72,9 @@ export default function Register() {
         <PasswordField label="Confirm password" value={f.confirm} onChangeText={set('confirm')} autoComplete="new-password" onSubmitEditing={submit} />
         {err ? <Text style={{ color: C.red, marginBottom: 12, fontWeight: '600' }}>{err}</Text> : null}
         <Button title="Create account" onPress={submit} loading={busy} />
+        <Text style={{ color: C.muted, fontSize: 12, textAlign: 'center', marginTop: 12 }}>
+          By creating an account you agree to our <Text style={{ color: C.brand, fontWeight: '700' }} onPress={() => openLegal('terms')}>Terms of service</Text> and <Text style={{ color: C.brand, fontWeight: '700' }} onPress={() => openLegal('privacy')}>Privacy policy</Text>.
+        </Text>
         <Pressable onPress={() => router.replace('/login')} style={{ marginTop: 18, alignItems: 'center' }}>
           <Text style={{ color: C.ink2 }}>Already have an account? <Text style={{ color: C.brand, fontWeight: '800' }}>Sign in</Text></Text>
         </Pressable>

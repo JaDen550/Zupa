@@ -1903,6 +1903,11 @@ app.put('/api/admin/settings', (req, res) => {
 });
 app.get('/api/admin/rate-history', (req, res) => res.json([...db.settings.rateHistory].reverse().slice(0, 30)));
 
+/* clean addresses for the policy pages (store listings and emails need a normal link) */
+const toLegal = (hash) => (req, res) => { res.statusCode = 302; res.setHeader('Location', '/#/' + hash); res.end(); };
+app.get('/privacy', toLegal('privacy'));
+app.get('/terms', toLegal('terms'));
+
 /* SPA fallback */
 app.get(/^\/(?!api\/).*/, (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
